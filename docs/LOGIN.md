@@ -38,7 +38,7 @@ always one hop. Behind Nginx Proxy Manager / Caddy / Traefik set `TRUSTED_PROXY_
 
 ## Without mail
 
-`BREVO_API_KEY` empty, or an address that cannot receive mail (e.g. `admin@lyst.local`): the
+SMTP not configured (`SMTP_HOST`, `SMTP_USER` or `SMTP_PASSWORD` empty), or an address that cannot receive mail (e.g. `admin@lyst.local`): the
 person clicks "Code senden", then on the server
 
 ```bash

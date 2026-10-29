@@ -1,6 +1,6 @@
 """Sign-in code without mail, for the operator.
 
-For servers that send no mail (BREVO_API_KEY empty) and for accounts whose address cannot
+For servers that send no mail (SMTP not configured) and for accounts whose address cannot
 receive mail (e.g. the seed admin `admin@lyst.local`): the person clicks "Code senden" on the
 sign-in page as usual, then the operator runs this on the server and passes the code on. It
 replaces the code of the newest open request for that address (the browser that asked keeps

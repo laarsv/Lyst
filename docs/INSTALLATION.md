@@ -18,7 +18,8 @@ For AI features see [OLLAMA.md](./OLLAMA.md). For email see [EMAIL.md](./EMAIL.m
     <https://docs.docker.com/engine/install/>.
 - About **1 GB RAM free** for the bundled Postgres + backend + frontend
   (more if you run Ollama on the same box).
-- **Outbound HTTPS** if you plan to use Brevo for email.
+- **Outbound access to your SMTP server** (port 587 recommended) if you
+  plan to use email.
 
 That's it. No Python, no Node, no Postgres on the host — everything runs
 inside containers.
@@ -74,7 +75,7 @@ curl -fsS http://localhost:8091/api/health
 
 Open <http://localhost:8091> (or your `FRONTEND_URL`), enter the
 `INITIAL_ADMIN_EMAIL` you set above and click "Code senden". There are no
-passwords: the code comes by mail (needs Brevo, see [EMAIL.md](EMAIL.md)). Without
+passwords: the code comes by mail (needs SMTP, see [EMAIL.md](EMAIL.md)). Without
 mail, fetch it on the server within 10 minutes:
 
 ```bash
