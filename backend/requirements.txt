@@ -30,3 +30,6 @@ mdit-py-plugins==0.4.1
 # Recipe import: PDF text extraction. Pure-Python — same install
 # surface as pypdf2 without the legacy quirks.
 pypdf==4.3.1
+# Recipe import from Instagram reels/posts: reads the caption + thumbnail
+# (no video download). Instagram changes often — bump this when it breaks.
+yt-dlp==2026.11.23

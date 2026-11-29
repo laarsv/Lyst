@@ -473,7 +473,59 @@ async def _extract_recipe_from_text(
     return await _enrich_ingredients_with_off(recipe)
 
 
+_INSTAGRAM_RE = re.compile(
+    r"^https?://(www\.)?instagram\.com/(reels?|p|tv)/[\w-]+", re.IGNORECASE
+)
+
+
+def _fetch_instagram_info(url: str) -> dict[str, Any]:
+    """Blocking yt-dlp metadata lookup (no video download). Instagram
+    serves bots a login wall instead of the caption, so the plain HTML
+    fetch finds nothing — yt-dlp knows the page's internal API."""
+    import yt_dlp
+
+    opts = {"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True}
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        return ydl.extract_info(url, download=False) or {}
+
+
+async def _import_recipe_from_instagram(url: str, db: AsyncSession) -> ImportedRecipe:
+    """Reel/post caption → the shared text pipeline; thumbnail → hero image."""
+    import asyncio
+
+    try:
+        info = await asyncio.to_thread(_fetch_instagram_info, url)
+    except Exception as e:
+        logger.warning("Instagram fetch failed: %s — %s", url, e)
+        raise RecipeImportError(
+            400,
+            "Instagram-Beitrag konnte nicht geladen werden. Kopiere die "
+            "Bildunterschrift und nutze den Text-Import.",
+        ) from e
+    caption = (info.get("description") or "").strip()
+    if len(caption) < 40:
+        raise RecipeImportError(
+            400,
+            "Die Bildunterschrift enthält kein Rezept. Mach Screenshots vom "
+            "Reel und nutze den Foto-Import.",
+        )
+    recipe = await _extract_recipe_from_text(caption[:MAX_TEXT_CHARS], db, source_url=url)
+    thumb = info.get("thumbnail")
+    if thumb:
+        from app.services.recipe_image_extractor import _download_image
+
+        img = await _download_image(thumb)
+        if img is not None:
+            data, mime = img
+            recipe.extracted_image = ExtractedImage(
+                data_base64=base64.b64encode(data).decode("ascii"), mime_type=mime
+            )
+    return recipe
+
+
 async def import_recipe_from_url(url: str, db: AsyncSession) -> ImportedRecipe:
+    if _INSTAGRAM_RE.match(url):
+        return await _import_recipe_from_instagram(url, db)
     html = await _fetch_html(url)
     text = _clean_text(html)
     if not text:
