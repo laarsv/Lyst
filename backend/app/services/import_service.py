@@ -68,6 +68,13 @@ SYSTEM_PROMPT = """You are a recipe extraction assistant. The user will give you
 }
 If a field cannot be determined, use null (or [] for tags). Always return raw JSON only."""
 
+INSTAGRAM_SYSTEM_PROMPT = SYSTEM_PROMPT.replace(
+    "The user will give you the raw text of a recipe webpage.",
+    "The user will give you the caption of an Instagram recipe post or reel.",
+) + """
+Write EVERYTHING in German: title, description, ingredient names (e.g. "Sauerteigbrot", not "Sourdough bread") and steps. Convert units to one of: g, kg, ml, l, Stk., EL, TL, Msp., Prise, Pck., Bund, Dose, Glas, Tasse, Becher, Scheibe, Zehe, cm (tbsp → EL, tsp → TL, cup → Tasse; convert oz/lb to g). Leave the unit null if none fits.
+Captions often list ingredients but no steps. If no steps are written, derive short, plausible steps from what the caption describes (how the dish is made or assembled), using only the listed ingredients. Never add ingredients or quantities that are not in the caption."""
+
 
 # ---------- Pydantic response model ----------
 
@@ -329,7 +336,9 @@ def _anthropic_text(response: anthropic.types.Message) -> str:
     return "".join(b.text for b in response.content if b.type == "text")
 
 
-async def _call_anthropic(text: str, model: str, api_key: str) -> dict[str, Any]:
+async def _call_anthropic(
+    text: str, model: str, api_key: str, *, system: str = SYSTEM_PROMPT
+) -> dict[str, Any]:
     if not api_key:
         raise RecipeImportError(503, _NO_ANTHROPIC_KEY)
     client = anthropic.AsyncAnthropic(
@@ -343,7 +352,7 @@ async def _call_anthropic(text: str, model: str, api_key: str) -> dict[str, Any]
         response = await client.messages.create(
             model=model,
             max_tokens=8192,
-            system=SYSTEM_PROMPT,
+            system=system,
             messages=[{"role": "user", "content": text}],
         )
     except anthropic.APIError as e:
@@ -429,7 +438,11 @@ async def _attach_image_from_html(
 # ---------- Provider dispatch ----------
 
 async def _extract_recipe_from_text(
-    text: str, db: AsyncSession, *, source_url: str | None = None
+    text: str,
+    db: AsyncSession,
+    *,
+    source_url: str | None = None,
+    system: str = SYSTEM_PROMPT,
 ) -> ImportedRecipe:
     """Shared backend for URL/HTML/PDF/free-text imports — the only
     differences between those paths are how the text gets prepared
@@ -442,13 +455,15 @@ async def _extract_recipe_from_text(
     provider = await get_llm_provider(db)
     if provider == "anthropic":
         model = await get_anthropic_model(db)
-        parsed = await _call_anthropic(text, model, await get_anthropic_api_key(db))
+        parsed = await _call_anthropic(
+            text, model, await get_anthropic_api_key(db), system=system
+        )
     else:
         model = await get_ollama_model(db)
         try:
             parsed = await call_text_json(
                 text,
-                system=SYSTEM_PROMPT,
+                system=system,
                 model=model,
                 temperature=0.1,
             )
@@ -509,7 +524,9 @@ async def _import_recipe_from_instagram(url: str, db: AsyncSession) -> ImportedR
             "Die Bildunterschrift enthält kein Rezept. Mach Screenshots vom "
             "Reel und nutze den Foto-Import.",
         )
-    recipe = await _extract_recipe_from_text(caption[:MAX_TEXT_CHARS], db, source_url=url)
+    recipe = await _extract_recipe_from_text(
+        caption[:MAX_TEXT_CHARS], db, source_url=url, system=INSTAGRAM_SYSTEM_PROMPT
+    )
     thumb = info.get("thumbnail")
     if thumb:
         from app.services.recipe_image_extractor import _download_image
