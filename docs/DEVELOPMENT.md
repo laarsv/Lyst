@@ -18,7 +18,7 @@ There are two supported workflows:
 git clone https://github.com/<owner>/Lyst.git
 cd Lyst
 cp .env.example .env
-# Edit .env: at minimum set POSTGRES_PASSWORD, SECRET_KEY, INITIAL_ADMIN_PASSWORD.
+# Edit .env: at minimum set POSTGRES_PASSWORD, SECRET_KEY.
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up
 ```
 
@@ -78,7 +78,6 @@ pip install -r requirements.txt
 # Point at the dockerised db (or your own Postgres)
 export DATABASE_URL='postgresql+asyncpg://lyst:<your-password>@localhost:5432/lyst'
 export SECRET_KEY='dev-only-not-for-prod'
-export INITIAL_ADMIN_PASSWORD='ChangeMe123!'
 
 alembic upgrade head           # apply migrations
 python -m app.seed             # create the initial admin (idempotent)

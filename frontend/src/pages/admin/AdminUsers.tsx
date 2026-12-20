@@ -15,7 +15,6 @@ export function AdminUsersPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [linksOpen, setLinksOpen] = useState(false);
-  const [tempPwInfo, setTempPwInfo] = useState<{ email: string; temp: string } | null>(null);
   const myId = useAuthStore((s) => s.userId);
   const confirmDialog = useConfirm();
 
@@ -46,18 +45,6 @@ export function AdminUsersPage() {
     }
   };
 
-  const onResetPw = async (u: AdminUser) => {
-    try {
-      const res = await AdminApi.resetPassword(u.id);
-      // Nicht blind "gesendet" melden: bei abgeschalteter E-Mail steht der
-      // Link nur im Backend-Log.
-      if (res.mailed) toast.success(`Reset-Link an ${u.email} gesendet.`);
-      else toast.error(res.message);
-    } catch (e) {
-      toast.error(getApiError(e));
-    }
-  };
-
   const onDelete = async (u: AdminUser) => {
     if (
       !(await confirmDialog({
@@ -82,7 +69,7 @@ export function AdminUsersPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-semibold">Benutzerverwaltung</h1>
-          <p className="text-sm text-muted">Verwalte Konten, lade Personen ein und setze Passwörter zurück.</p>
+          <p className="text-sm text-muted">Verwalte Konten und lade Personen ein. Angemeldet wird mit einem Code per Mail oder einem Passkey.</p>
         </div>
         <div className="flex gap-2">
           <button className="btn-secondary" onClick={() => setLinksOpen(true)}>Registrierungslink</button>
@@ -132,7 +119,6 @@ export function AdminUsersPage() {
               </span>
             </div>
             <div className="flex flex-wrap gap-1 -mx-1">
-              <button className="btn-ghost text-xs" onClick={() => onResetPw(u)}>Passwort</button>
               <button className="btn-ghost text-xs" onClick={() => onToggleActive(u)}>
                 {u.is_active ? 'Deaktivieren' : 'Aktivieren'}
               </button>
@@ -186,8 +172,7 @@ export function AdminUsersPage() {
                   </span>
                 </td>
                 <td className="px-4 py-3 text-right whitespace-nowrap">
-                  <button className="btn-ghost text-xs" onClick={() => onResetPw(u)}>Passwort</button>
-                  <button className="btn-ghost text-xs" onClick={() => onToggleActive(u)}>
+                      <button className="btn-ghost text-xs" onClick={() => onToggleActive(u)}>
                     {u.is_active ? 'Deaktivieren' : 'Aktivieren'}
                   </button>
                   {u.id !== myId && (
@@ -203,10 +188,10 @@ export function AdminUsersPage() {
       <CreateUserModal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        onCreated={(u, temp) => {
+        onCreated={(u) => {
           setUsers((cur) => [{ ...u, list_count: 0 } as AdminUser, ...cur]);
           setCreateOpen(false);
-          setTempPwInfo({ email: u.email, temp });
+          toast.success(`Konto für ${u.email} angelegt. Die Person meldet sich mit einem Code per Mail an.`);
         }}
       />
       <InviteUserModal
@@ -219,22 +204,6 @@ export function AdminUsersPage() {
         }}
       />
       <RegistrationLinksModal open={linksOpen} onClose={() => setLinksOpen(false)} />
-      <Modal open={!!tempPwInfo} onClose={() => setTempPwInfo(null)} title="Konto angelegt">
-        {tempPwInfo && (
-          <div className="space-y-3 text-sm">
-            <p>
-              Konto für <strong>{tempPwInfo.email}</strong> wurde angelegt. Teile das temporäre
-              Passwort sicher mit:
-            </p>
-            <pre className="bg-page border border-line rounded-lg px-3 py-2 font-mono text-sm">
-              {tempPwInfo.temp}
-            </pre>
-            <div className="flex justify-end">
-              <button className="btn-primary" onClick={() => setTempPwInfo(null)}>Verstanden</button>
-            </div>
-          </div>
-        )}
-      </Modal>
     </div>
   );
 }
@@ -246,12 +215,11 @@ function CreateUserModal({
 }: {
   open: boolean;
   onClose: () => void;
-  onCreated: (u: AdminUser, temp: string) => void;
+  onCreated: (u: AdminUser) => void;
 }) {
   const fid = useId();
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
-  const [password, setPassword] = useState('');
   const [role, setRole] = useState<'admin' | 'user'>('user');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -260,9 +228,9 @@ function CreateUserModal({
     setError(null);
     setLoading(true);
     try {
-      const r = await AdminApi.createUser({ email, name, password: password || randomPw(), role });
-      onCreated(r.user as AdminUser, r.temp_password);
-      setEmail(''); setName(''); setPassword(''); setRole('user');
+      const u = await AdminApi.createUser({ email, name, role });
+      onCreated(u as AdminUser);
+      setEmail(''); setName(''); setRole('user');
     } catch (e) {
       setError(getApiError(e));
     } finally {
@@ -280,10 +248,6 @@ function CreateUserModal({
         <div>
           <label className="label" htmlFor={`${fid}-e-mail`}>E-Mail</label>
           <input id={`${fid}-e-mail`} type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
-        </div>
-        <div>
-          <label className="label" htmlFor={`${fid}-tempora-res-passwort-optional`}>Temporäres Passwort (optional)</label>
-          <input id={`${fid}-tempora-res-passwort-optional`} className="input" placeholder="leer = automatisch generieren" value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>
         <div>
           <label className="label" htmlFor={`${fid}-rolle`}>Rolle</label>
@@ -370,11 +334,4 @@ function InviteUserModal({
       </div>
     </Modal>
   );
-}
-
-function randomPw() {
-  const a = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#';
-  let s = '';
-  for (let i = 0; i < 14; i++) s += a[Math.floor(Math.random() * a.length)];
-  return s;
 }

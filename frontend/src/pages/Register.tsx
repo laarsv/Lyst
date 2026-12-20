@@ -3,17 +3,23 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AuthApi } from '@/api/endpoints';
 import { getApiError } from '@/api/client';
 import { useAuthStore } from '@/store/auth';
+import { CodeStep } from '@/components/CodeStep';
+import { forgetCode, pendingCode, rememberCode, type PendingCode } from '@/lib/loginCode';
+import { markPasskeyPrompt } from '@/lib/passkeyPrompt';
 
-/** Self-registration through an admin-made registration link (`/register?token=…`). */
+/** Self-registration through an admin-made registration link (`/register?token=…`).
+ *  Name and address, then a mail code proves the address and the account is created. */
 export function RegisterPage() {
   const fid = useId();
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
   const [linkValid, setLinkValid] = useState<boolean | null>(token ? null : false);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [pw, setPw] = useState('');
-  const [pw2, setPw2] = useState('');
+  const [pending, setPending] = useState<PendingCode | null>(() => {
+    const p = pendingCode();
+    return p?.registration?.token === token ? p : null;
+  });
+  const [name, setName] = useState(pending?.registration?.name ?? '');
+  const [email, setEmail] = useState(pending?.email ?? '');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const setAuth = useAuthStore((s) => s.setAuth);
@@ -30,32 +36,23 @@ export function RegisterPage() {
     };
   }, [token]);
 
+  const sendCode = async (address: string, person: string) => {
+    const r = await AuthApi.requestCode(address, token);
+    const p = { email: address, codeId: r.code_id, registration: { token, name: person } };
+    rememberCode(p, r.valid_seconds);
+    setPending(p);
+  };
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (pw.length < 8) return setError('Passwort muss mindestens 8 Zeichen haben.');
-    if (pw !== pw2) return setError('Passwörter stimmen nicht überein.');
     setLoading(true);
     try {
-      await AuthApi.register({ token, name, email, password: pw });
+      await sendCode(email.trim(), name.trim());
     } catch (err) {
       setError(getApiError(err));
+    } finally {
       setLoading(false);
-      return;
-    }
-    // Account exists now: sign straight in so the group doesn't have to retype it.
-    try {
-      const r = await AuthApi.login(email, pw);
-      setAuth({
-        accessToken: r.access_token,
-        userId: r.user_id,
-        email: r.email,
-        name: r.name,
-        role: r.role,
-      });
-      nav('/', { replace: true });
-    } catch {
-      nav('/login', { replace: true });
     }
   };
 
@@ -63,7 +60,7 @@ export function RegisterPage() {
     <div className="min-h-full flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-md card p-8">
         <h1 className="text-2xl font-semibold mb-2">Willkommen bei Lyst</h1>
-        <p className="text-muted mb-6 text-sm">Lege dein Konto an.</p>
+        <p className="text-muted mb-6 text-sm">Lege dein Konto an. Ein Passwort brauchst du nicht.</p>
         {linkValid === null ? (
           <div className="text-sm text-muted">Link wird geprüft…</div>
         ) : !linkValid ? (
@@ -71,6 +68,23 @@ export function RegisterPage() {
             Der Registrierungslink ist ungültig, abgelaufen oder aufgebraucht. Frag die Person, die
             ihn dir gegeben hat, nach einem neuen.
           </div>
+        ) : pending ? (
+          <CodeStep
+            email={pending.email}
+            verify={(code) =>
+              AuthApi.register({ token, name: pending.registration?.name || name, code_id: pending.codeId, code })
+            }
+            resend={() => sendCode(pending.email, pending.registration?.name || name)}
+            onBack={() => {
+              forgetCode();
+              setPending(null);
+            }}
+            onSignedIn={(r) => {
+              setAuth({ accessToken: r.access_token, userId: r.user_id, email: r.email, name: r.name, role: r.role });
+              markPasskeyPrompt();
+              nav('/', { replace: true });
+            }}
+          />
         ) : (
           <form onSubmit={onSubmit} className="space-y-4">
             <div>
@@ -96,40 +110,15 @@ export function RegisterPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
-            </div>
-            <div>
-              <label className="label" htmlFor={`${fid}-passwort`}>Passwort</label>
-              <input
-                id={`${fid}-passwort`}
-                type="password"
-                className="input"
-                autoComplete="new-password"
-                required
-                minLength={8}
-                value={pw}
-                onChange={(e) => setPw(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="label" htmlFor={`${fid}-passwort-wiederholen`}>Passwort wiederholen</label>
-              <input
-                id={`${fid}-passwort-wiederholen`}
-                type="password"
-                className="input"
-                autoComplete="new-password"
-                required
-                minLength={8}
-                value={pw2}
-                onChange={(e) => setPw2(e.target.value)}
-              />
+              <p className="text-xs text-muted mt-1">Dorthin schicken wir einen Code. Mit dieser Adresse meldest du dich später an.</p>
             </div>
             {error && (
-              <div className="text-sm text-danger bg-danger-50 border border-danger/30 rounded-lg p-3">
+              <div role="alert" className="text-sm text-danger bg-danger-50 border border-danger/30 rounded-lg p-3">
                 {error}
               </div>
             )}
             <button type="submit" className="btn-primary w-full" disabled={loading}>
-              {loading ? 'Konto wird angelegt…' : 'Konto anlegen'}
+              {loading ? 'Bitte warten…' : 'Code senden'}
             </button>
           </form>
         )}

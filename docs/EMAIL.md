@@ -3,9 +3,11 @@
 Lyst uses [Brevo](https://www.brevo.com) to send three kinds of transactional
 mail:
 
+- **Sign-in codes** — there are no passwords; every sign-in on a new device
+  is a 6-digit code by mail (see [LOGIN.md](LOGIN.md)). Without mail the
+  operator hands out codes with `python -m scripts.login_code <address>`.
 - **User invitations** — when an admin invites someone, the link in the
-  email is the only way they can set their initial password.
-- **Password resets** — the "Passwort vergessen?" flow on the login page.
+  email activates the account.
 - **Reminders** — list reminders scheduled by APScheduler (e.g. "remind me
   about the shopping list every Friday at 17:00").
 
@@ -72,8 +74,10 @@ Behaviour with email disabled:
   ```
   Copy/paste that link to the recipient out-of-band (Signal, Matrix,
   in person, whatever).
-- **Password reset**: same pattern — the reset link is written to the log
-  rather than sent.
+- **Sign-in codes**: the code is never written to the log. The person clicks
+  "Code senden" as usual; the operator then runs
+  `docker compose exec backend python -m scripts.login_code <address>`
+  within 10 minutes and passes the printed code on.
 - **Reminders**: silently skipped. The scheduler still runs, but anything
   that would have been sent gets logged at INFO level instead.
 

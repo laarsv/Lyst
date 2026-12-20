@@ -96,7 +96,8 @@ api.interceptors.response.use(
       error.response?.status === 401 &&
       cfg &&
       !cfg._retry &&
-      !cfg.url?.includes('/auth/login') &&
+      !cfg.url?.includes('/auth/code/') &&
+      !cfg.url?.includes('/passkeys/login') &&
       !cfg.url?.includes('/auth/refresh')
     ) {
       cfg._retry = true;

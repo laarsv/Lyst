@@ -47,7 +47,6 @@ Open `.env` and set at least:
 | `POSTGRES_PASSWORD`       | A strong random password.                                         |
 | `SECRET_KEY`              | A long random string. Generate one: `openssl rand -hex 32`.       |
 | `INITIAL_ADMIN_EMAIL`     | The email address you'll log in with.                             |
-| `INITIAL_ADMIN_PASSWORD`  | A strong password for the first login. Change it from the UI later. |
 | `FRONTEND_URL`            | The URL users will see in the browser, e.g. `https://lyst.example.com`. |
 | `BACKEND_CORS_ORIGINS`    | Comma-separated list — must include `FRONTEND_URL`.               |
 
@@ -73,12 +72,16 @@ curl -fsS http://localhost:8091/api/health
 
 ### 4. Log in
 
-Open <http://localhost:8091> (or your `FRONTEND_URL`) and sign in with the
-`INITIAL_ADMIN_EMAIL` / `INITIAL_ADMIN_PASSWORD` you set above.
+Open <http://localhost:8091> (or your `FRONTEND_URL`), enter the
+`INITIAL_ADMIN_EMAIL` you set above and click "Code senden". There are no
+passwords: the code comes by mail (needs Brevo, see [EMAIL.md](EMAIL.md)). Without
+mail, fetch it on the server within 10 minutes:
 
-**First thing to do:** change the admin password from `Konto → Passwort
-ändern`. The seed-time values stop being load-bearing the moment any user
-exists in the database.
+```bash
+docker compose exec backend python -m scripts.login_code admin@example.com
+```
+
+Afterwards set up a passkey when asked. Details: [LOGIN.md](LOGIN.md).
 
 ---
 

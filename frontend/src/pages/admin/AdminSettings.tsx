@@ -4,6 +4,7 @@ import type { LlmProvider, LlmSettings, OllamaModel, OllamaStatus } from '@/type
 import { toast } from '@/components/Toast';
 import { getApiError } from '@/api/client';
 import { useAuthStore } from '@/store/auth';
+import { SignInSection } from '@/components/SignInSection';
 
 function fmtSize(bytes?: number): string {
   if (!bytes) return '';
@@ -104,6 +105,10 @@ export function AdminSettingsPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-semibold">Einstellungen</h1>
         <p className="text-sm text-muted">Globale System-Einstellungen für alle Nutzer.</p>
+      </div>
+
+      <div className="mb-6">
+        <SignInSection />
       </div>
 
       <section className="card p-6">

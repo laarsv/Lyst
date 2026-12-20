@@ -32,9 +32,9 @@ Variables are grouped the same way as in `.env.example`: **Database**,
 | `SECRET_KEY` | **yes** | — | Signs every JWT. Must be a long random string. Generate with `openssl rand -hex 32`. Rotating it logs everyone out. |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | no | `15` | Lifetime of the in-memory access token. |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | no | `7` | Lifetime of the httpOnly refresh-cookie. Sliding window — extended on every refresh. |
-| `INITIAL_ADMIN_EMAIL` | no | `admin@lyst.local` | Email of the seed admin user. Created only if the database has no users. |
-| `INITIAL_ADMIN_PASSWORD` | **yes** | — | Password of the seed admin user. Change it from the UI on first login. |
+| `INITIAL_ADMIN_EMAIL` | no | `admin@lyst.local` | Email of the seed admin user. Created only if the database has no users. The admin signs in with a code sent to this address — see [LOGIN.md](LOGIN.md). |
 | `INITIAL_ADMIN_NAME` | no | `Admin` | Display name of the seed admin user. |
+| `TRUSTED_PROXY_HOPS` | no | `1` | Reverse proxies that append to `X-Forwarded-For`, counting Lyst's own nginx. `1` = port 8091 reached directly, `2` = one more proxy in front (NPM, Caddy, Traefik). Used for the per-IP limit of sign-in codes. |
 
 ---
 
@@ -42,7 +42,7 @@ Variables are grouped the same way as in `.env.example`: **Database**,
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `FRONTEND_URL` | no | `http://localhost:8091` | Public URL the browser uses. Used in invite emails, password-reset links, and the QR-code share link — must match what users actually see. |
+| `FRONTEND_URL` | no | `http://localhost:8091` | Public URL the browser uses. Used in invite emails and the QR-code share link, and as the passkey domain (changing the domain later makes every passkey unusable) — must match what users actually see. |
 | `BACKEND_CORS_ORIGINS` | no | `http://localhost:8091,http://localhost:5173` | Comma-separated list of origins the API accepts. **Must include** `FRONTEND_URL`. No trailing slashes. |
 
 ---
@@ -163,7 +163,6 @@ both.
 POSTGRES_PASSWORD=<openssl rand -hex 16>
 SECRET_KEY=<openssl rand -hex 32>
 INITIAL_ADMIN_EMAIL=admin@your-domain.app
-INITIAL_ADMIN_PASSWORD=<a strong password>
 FRONTEND_URL=https://lyst.your-domain.app
 BACKEND_CORS_ORIGINS=https://lyst.your-domain.app
 BREVO_API_KEY=xkeysib-xxxxxxxxxxxxxxxxxxxxxxxx

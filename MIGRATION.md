@@ -1,5 +1,22 @@
 # Migration
 
+## Anmeldung per Code + Passkey (alembic 0035)
+
+Passwörter fallen weg: Anmeldung mit 6-stelligem Code per Mail, danach Passkey. Details in
+[docs/LOGIN.md](docs/LOGIN.md).
+
+1. **Backup:** `docker compose exec db pg_dumpall -U lyst > lyst-pre-login-code.dump`
+2. **`.env`:** `INITIAL_ADMIN_PASSWORD` wird nicht mehr gebraucht (darf stehen bleiben). Neu, nur
+   hinter einem weiteren Proxy (Nginx Proxy Manager, Caddy, Traefik): `TRUSTED_PROXY_HOPS=2`.
+   Ohne `BREVO_API_KEY` holt der Betreiber Codes mit `python -m scripts.login_code <adresse>`.
+3. **Ausrollen:** wie immer (`./deploy.sh`), die Migration ist rein ergänzend (drei Tabellen, eine
+   Spalte). Laufende Sitzungen bleiben gültig, niemand wird beim Ausrollen abgemeldet.
+4. **Rückweg:** Die Passwort-Hashes bleiben in `users.hashed_password`. Den vorigen Stand wieder
+   ausrollen genügt; die neuen Tabellen stören ihn nicht. Nach vier Wochen ohne Probleme können
+   die Hashes gelöscht werden.
+5. **Domain:** Passkeys hängen an der Domain aus `FRONTEND_URL`. Vor dem Ausrollen festlegen.
+
+
 ## v1.0.1 → v1.2.0
 
 Drei Punkte, einer davon manuell.

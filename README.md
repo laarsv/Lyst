@@ -84,7 +84,7 @@ cd Lyst
 cp .env.example .env
 # Edit .env — at minimum set:
 #   POSTGRES_PASSWORD, SECRET_KEY (openssl rand -hex 32),
-#   INITIAL_ADMIN_EMAIL, INITIAL_ADMIN_PASSWORD,
+#   INITIAL_ADMIN_EMAIL (you sign in with a mail code, no password),
 #   FRONTEND_URL, BACKEND_CORS_ORIGINS
 
 # 3. Run
