@@ -1,11 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from sqlalchemy import desc, func, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.core.responses import ok
-from app.core.security import hash_password, verify_password
 from app.models.collaborator import ListCollaborator
 from app.models.list import List as ListModel
 from app.models.note import Note, NoteShare
@@ -101,14 +100,6 @@ async def patch_me(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    if payload.new_password:
-        if not payload.current_password or not verify_password(
-            payload.current_password, user.hashed_password
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is wrong"
-            )
-        user.hashed_password = hash_password(payload.new_password)
     if payload.name is not None:
         user.name = payload.name
     if payload.email is not None:

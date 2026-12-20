@@ -1,9 +1,4 @@
-from pydantic import BaseModel, EmailStr, Field
-
-
-class LoginRequest(BaseModel):
-    email: EmailStr
-    password: str = Field(min_length=1)
+from pydantic import BaseModel, Field
 
 
 class TokenResponse(BaseModel):
@@ -12,7 +7,8 @@ class TokenResponse(BaseModel):
     role: str
     user_id: int
     name: str
-    email: EmailStr
+    # Output only, and not EmailStr: the seed admin may use a reserved domain like lyst.local.
+    email: str
 
 
 class RefreshResponse(BaseModel):
@@ -20,16 +16,6 @@ class RefreshResponse(BaseModel):
     token_type: str = "bearer"
 
 
-class PasswordResetRequest(BaseModel):
-    email: EmailStr
-
-
-class PasswordResetConfirm(BaseModel):
-    token: str
-    new_password: str = Field(min_length=8, max_length=128)
-
-
 class AcceptInviteRequest(BaseModel):
     token: str
     name: str = Field(min_length=1, max_length=255)
-    password: str = Field(min_length=8, max_length=128)

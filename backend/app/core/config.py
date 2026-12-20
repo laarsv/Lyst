@@ -1,6 +1,8 @@
 from functools import lru_cache
+from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,18 +19,33 @@ class Settings(BaseSettings):
     # actively-used session rolls this window forward instead of hitting a hard
     # wall N days after login. Only idle longer than this logs the user out.
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
-    RESET_TOKEN_EXPIRE_HOURS: int = 1
     INVITE_TOKEN_EXPIRE_HOURS: int = 48
 
-    BREVO_API_KEY: str = ""
-    BREVO_FROM_EMAIL: str = "info@vrwb.de"
-    BREVO_FROM_NAME: str = "Lyst"
+    # Outgoing mail over SMTP (sign-in codes, invites, mentions, reminders).
+    # Mail counts as configured once SMTP_HOST, SMTP_USER and SMTP_PASSWORD are
+    # all set; otherwise it is off (see app/email/sender.py). Port 587 uses
+    # STARTTLS, port 465 uses TLS from the first byte; SMTP_SECURITY=auto picks
+    # by port. Many hosts block outbound 25 and 465, so prefer 587.
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: SecretStr = SecretStr("")
+    SMTP_SECURITY: Literal["auto", "starttls", "ssl"] = "auto"
+    # Sender address; empty = SMTP_USER. Most providers only allow addresses
+    # that belong to the SMTP account.
+    SMTP_FROM_EMAIL: str = "info@vrwb.de"
+    SMTP_FROM_NAME: str = "Lyst"
+
+    # Sign-in by mail code: how many reverse proxies in front of the backend append to
+    # X-Forwarded-For. 1 = only Lyst's own frontend nginx (direct access). Behind one more proxy
+    # (Nginx Proxy Manager, Caddy, Traefik) set 2. The client IP is taken that many entries from
+    # the END of the header; everything further left can be forged by the caller.
+    TRUSTED_PROXY_HOPS: int = 1
 
     FRONTEND_URL: str = "http://localhost:5173"
     BACKEND_CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
 
     INITIAL_ADMIN_EMAIL: str = "admin@lyst.local"
-    INITIAL_ADMIN_PASSWORD: str = "ChangeMe123!"
     INITIAL_ADMIN_NAME: str = "Admin"
 
     OLLAMA_BASE_URL: str = "http://localhost:11434"
@@ -111,6 +128,28 @@ class Settings(BaseSettings):
     # fill its cart and edit its remembered mappings. Comma-separated account e-mails that
     # may use Picnic; empty = every account (the old behaviour).
     PICNIC_ALLOWED_EMAILS: str = ""
+
+    @property
+    def passkey_origin(self) -> str:
+        """WebAuthn origin = the address the browser shows. Changing the domain later makes
+        every stored passkey unusable (they are bound to the RP ID)."""
+        return self.FRONTEND_URL.rstrip("/")
+
+    @property
+    def passkey_rp_id(self) -> str:
+        return urlsplit(self.passkey_origin).hostname or "localhost"
+
+    @property
+    def mail_configured(self) -> bool:
+        return bool(
+            self.SMTP_HOST.strip()
+            and self.SMTP_USER.strip()
+            and self.SMTP_PASSWORD.get_secret_value()
+        )
+
+    @property
+    def mail_sender_email(self) -> str:
+        return self.SMTP_FROM_EMAIL.strip() or self.SMTP_USER.strip()
 
     @property
     def cors_origins(self) -> list[str]:

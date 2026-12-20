@@ -56,16 +56,58 @@ def invite_email(name: str, invite_url: str) -> tuple[str, str]:
     return "Du wurdest zu lyst eingeladen", _BASE.format(title="lyst Einladung", body=body)
 
 
-def password_reset_email(name: str, reset_url: str) -> tuple[str, str]:
-    body = (
-        f"<p>Hallo {name},</p>"
-        f"<p>du hast ein neues Passwort für dein lyst-Konto angefordert. "
-        f"Klicke auf den Button, um ein neues Passwort zu setzen:</p>"
-        f"{_btn(reset_url, 'Passwort zurücksetzen')}"
-        f"<p style='color:{_MUTED};font-size:14px;'>Der Link ist 1 Stunde gültig. "
-        f"Falls du diese E-Mail nicht angefordert hast, kannst du sie ignorieren.</p>"
-    )
-    return "lyst – Passwort zurücksetzen", _BASE.format(title="Passwort zurücksetzen", body=body)
+def login_code_email(code: str, minutes: int) -> tuple[str, str, str]:
+    """(subject, html, text) for the sign-in code. Own layout instead of _BASE: a card with the
+    code large, light and dark, no images (many mail apps don't load them), and the code in the
+    preview line so it can be read from the notification. Tables and inline styles because
+    Outlook and Gmail support little else; the dark block only kicks in where supported."""
+    valid = f"Er gilt {minutes} Minuten und nur in dem Browser, in dem du ihn angefordert hast."
+    warning = "Gib den Code an niemanden weiter. Falls du das nicht warst, ignoriere diese Mail."
+    subject = "Dein Code für lyst"
+    font = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+    mono = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
+    html = f"""<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>Dein Code für lyst</title>
+<style>
+  :root {{ color-scheme: light dark; }}
+  @media (prefers-color-scheme: dark) {{
+    .seite {{ background: #141414 !important; }}
+    .karte {{ background: #1e1e1e !important; border-color: #2e2e2e !important; }}
+    .marke {{ color: #6b86ee !important; }}
+    .titel {{ color: #f0f0ee !important; }}
+    .text, .fuss {{ color: #a3a39e !important; }}
+    .code {{ background: #161e3a !important; border-color: #1c284e !important; color: #aeb9ee !important; }}
+  }}
+</style>
+</head>
+<body class="seite" style="margin:0;padding:0;background:{_BG};">
+<div style="display:none;max-height:0;overflow:hidden;">{code} ist dein Code. Er gilt {minutes} Minuten.</div>
+<table role="presentation" class="seite" width="100%" cellpadding="0" cellspacing="0" style="background:{_BG};font-family:{font};">
+<tr><td align="center" style="padding:32px 16px;">
+  <table role="presentation" class="karte" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;background:#ffffff;border:1px solid {_LINE};border-radius:18px;">
+  <tr><td align="center" style="padding:36px 28px 32px;">
+    <div class="marke" style="font-size:28px;line-height:32px;font-weight:500;color:{_BRAND};letter-spacing:-0.5px;">lyst</div>
+    <h1 class="titel" style="margin:20px 0 6px;color:{_INK};font-size:22px;line-height:28px;font-weight:600;">Dein Code für lyst</h1>
+    <p class="text" style="margin:0 0 24px;color:#6b6b67;font-size:15px;line-height:22px;">Gib ihn auf der Anmeldeseite ein.</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td align="center" class="code" style="padding:18px 8px 18px 16px;background:#ebeffc;border:1px solid #d5ddf8;border-radius:12px;color:#223aa8;font-family:{mono};font-size:36px;line-height:44px;font-weight:700;letter-spacing:8px;">{code}</td>
+    </tr></table>
+    <p class="text" style="margin:24px 0 0;color:#6b6b67;font-size:14px;line-height:21px;">{valid}</p>
+  </td></tr>
+  </table>
+  <p class="fuss" style="max-width:400px;margin:20px auto 0;color:#6b6b67;font-size:12px;line-height:18px;">{warning}</p>
+</td></tr>
+</table>
+</body>
+</html>"""
+    text = f"Dein Code für lyst: {code}\n\n{valid}\n{warning}"
+    return subject, html, text
 
 
 def reminder_email(list_title: str, message: str | None, app_url: str) -> tuple[str, str]:
@@ -119,8 +161,8 @@ def welcome_email(name: str, app_url: str) -> tuple[str, str]:
 def test_email(triggered_by: str, recipient: str) -> tuple[str, str]:
     body = (
         f"<p>Das ist eine Test-E-Mail von <strong>lyst</strong>.</p>"
-        f"<p>Wenn du diese Nachricht erhältst, ist der Mailversand über Brevo "
-        f"korrekt konfiguriert und lyst kann Einladungen, Passwort-Resets und "
+        f"<p>Wenn du diese Nachricht erhältst, ist der Mailversand "
+        f"korrekt konfiguriert und lyst kann Einladungen, Anmelde-Codes und "
         f"Erinnerungen verschicken.</p>"
         f"<p style='color:{_MUTED};font-size:14px;margin-top:32px;'>"
         f"Empfänger: <code>{recipient}</code><br>"

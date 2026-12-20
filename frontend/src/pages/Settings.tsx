@@ -12,14 +12,13 @@ import { NAV_ITEMS, useNavPrefs } from '@/store/navPrefs';
 import { toast } from '@/components/Toast';
 import { getApiError } from '@/api/client';
 import { PicnicMappingsSection } from '@/components/PicnicMappingsSection';
+import { SignInSection } from '@/components/SignInSection';
 
 export function SettingsPage() {
   const fid = useId();
   const { name: storeName, email: storeEmail, setProfile } = useAuthStore();
   const [name, setName] = useState(storeName ?? '');
   const [email, setEmail] = useState(storeEmail ?? '');
-  const [currentPw, setCurrentPw] = useState('');
-  const [newPw, setNewPw] = useState('');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -48,21 +47,6 @@ export function SettingsPage() {
     }
   };
 
-  const savePassword = async (e: FormEvent) => {
-    e.preventDefault();
-    if (newPw.length < 8) return toast.error('Mindestens 8 Zeichen');
-    setLoading(true);
-    try {
-      await MeApi.update({ current_password: currentPw, new_password: newPw });
-      setCurrentPw(''); setNewPw('');
-      toast.success('Passwort aktualisiert');
-    } catch (err) {
-      toast.error(getApiError(err));
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <div className="max-w-xl space-y-6">
       <h1 className="text-2xl font-semibold">Konto</h1>
@@ -75,29 +59,17 @@ export function SettingsPage() {
         <div>
           <label className="label" htmlFor={`${fid}-e-mail`}>E-Mail</label>
           <input id={`${fid}-e-mail`} type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <p className="text-xs text-muted mt-1">An diese Adresse geht dein Anmelde-Code. Prüf sie genau, bevor du sie änderst.</p>
         </div>
         <div className="flex justify-end">
           <button type="submit" className="btn-primary" disabled={loading}>Speichern</button>
         </div>
       </form>
+      <SignInSection />
       <StartPageSection />
       <NavigationSection />
       <InstallSection />
       <PicnicMappingsSection />
-      <form onSubmit={savePassword} className="card p-6 space-y-4">
-        <h2 className="font-semibold">Passwort ändern</h2>
-        <div>
-          <label className="label" htmlFor={`${fid}-aktuelles-passwort`}>Aktuelles Passwort</label>
-          <input id={`${fid}-aktuelles-passwort`} type="password" className="input" value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} required />
-        </div>
-        <div>
-          <label className="label" htmlFor={`${fid}-neues-passwort`}>Neues Passwort</label>
-          <input id={`${fid}-neues-passwort`} type="password" className="input" minLength={8} value={newPw} onChange={(e) => setNewPw(e.target.value)} required />
-        </div>
-        <div className="flex justify-end">
-          <button type="submit" className="btn-primary" disabled={loading}>Aktualisieren</button>
-        </div>
-      </form>
     </div>
   );
 }

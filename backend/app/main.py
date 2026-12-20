@@ -14,7 +14,7 @@ from app.core.limiter import limiter
 from app.routers import (
     admin, auth, dashboard, fitness_exercises, fitness_sessions, fitness_workouts,
     integration, items,
-    lists, me, meal_plans, note_folders, note_tasks, notes, notifications, picnic, plants,
+    lists, me, meal_plans, note_folders, note_tasks, notes, notifications, passkeys, picnic, plants,
     recipes, recipes_ai, recipes_import, recipes_nutrition, recipes_share,
     reminders, search, share, snapshots, tags, tasks, ws,
 )
@@ -83,6 +83,7 @@ app.mount("/static", StaticFiles(directory=str(UPLOADS_DIR)), name="static")
 
 PREFIX = "/api"
 app.include_router(auth.router, prefix=PREFIX)
+app.include_router(passkeys.router, prefix=PREFIX)
 app.include_router(me.router, prefix=PREFIX)
 app.include_router(admin.router, prefix=PREFIX)
 app.include_router(lists.router, prefix=PREFIX)

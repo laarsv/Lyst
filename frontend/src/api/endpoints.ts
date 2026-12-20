@@ -80,33 +80,35 @@ import type {
 const unwrap = <T,>(r: { data: { data: T } }): T => r.data.data;
 
 export const AuthApi = {
-  login: (email: string, password: string) =>
-    api.post<{ data: AuthResponse }>('/auth/login', { email, password }).then(unwrap),
+  methods: () =>
+    api.get<{ data: { code: boolean; mail: boolean; passkey: boolean } }>('/auth/methods').then(unwrap),
+  requestCode: (email: string, registration_token?: string) =>
+    api
+      .post<{ data: { code_id: string; valid_seconds: number } }>('/auth/code/request', {
+        email,
+        registration_token,
+      })
+      .then(unwrap),
+  verifyCode: (code_id: string, code: string) =>
+    api.post<{ data: AuthResponse }>('/auth/code/verify', { code_id, code }).then(unwrap),
   logout: () => api.post('/auth/logout'),
+  /** Ends every other session; this device gets fresh tokens. */
+  logoutOthers: () => api.post<{ data: AuthResponse }>('/auth/logout-others').then(unwrap),
   refresh: () =>
     api.post<{ data: { access_token: string } }>('/auth/refresh').then(unwrap),
-  resetRequest: (email: string) =>
-    api.post('/auth/reset-password/request', { email }),
-  resetConfirm: (token: string, new_password: string) =>
-    api.post('/auth/reset-password/confirm', { token, new_password }),
-  acceptInvite: (token: string, name: string, password: string) =>
-    api.post('/auth/accept-invite', { token, name, password }),
+  acceptInvite: (token: string, name: string) =>
+    api.post<{ data: AuthResponse }>('/auth/accept-invite', { token, name }).then(unwrap),
   registrationLinkValid: (token: string) =>
     api
       .get<{ data: { valid: boolean } }>(`/auth/registration/${encodeURIComponent(token)}`)
       .then(unwrap),
-  register: (payload: { token: string; name: string; email: string; password: string }) =>
-    api.post('/auth/register', payload),
+  register: (payload: { token: string; name: string; code_id: string; code: string }) =>
+    api.post<{ data: AuthResponse }>('/auth/register', payload).then(unwrap),
 };
 
 export const MeApi = {
   get: () => api.get<{ data: User }>('/me').then(unwrap),
-  update: (payload: {
-    name?: string;
-    email?: string;
-    current_password?: string;
-    new_password?: string;
-  }) => api.patch<{ data: User }>('/me', payload).then(unwrap),
+  update: (payload: { name?: string; email?: string }) => api.patch<{ data: User }>('/me', payload).then(unwrap),
   /** People the current user has shared anything with before, deduped
    *  and ordered by recency. Powers the "Zuletzt geteilt mit" chips
    *  in the share panels. */
@@ -117,22 +119,14 @@ export const MeApi = {
 export const AdminApi = {
   listUsers: (q?: string) =>
     api.get<{ data: AdminUser[] }>('/admin/users', { params: q ? { q } : {} }).then(unwrap),
-  createUser: (payload: { email: string; name: string; password: string; role: 'admin' | 'user' }) =>
-    api
-      .post<{ data: { user: User; temp_password: string } }>('/admin/users', payload)
-      .then(unwrap),
+  createUser: (payload: { email: string; name: string; role: 'admin' | 'user' }) =>
+    api.post<{ data: User }>('/admin/users', payload).then(unwrap),
   inviteUser: (payload: { email: string; name: string; role: 'admin' | 'user' }) =>
     api
       .post<{ data: User & { mailed: boolean } }>('/admin/users/invite', payload)
       .then(unwrap),
   updateUser: (id: number, payload: Partial<{ name: string; email: string; is_active: boolean; role: 'admin' | 'user' }>) =>
     api.patch<{ data: User }>(`/admin/users/${id}`, payload).then(unwrap),
-  resetPassword: (id: number) =>
-    api
-      .post<{ data: { mailed: boolean; message: string } }>(
-        `/admin/users/${id}/reset-password`,
-      )
-      .then(unwrap),
   deleteUser: (id: number) => api.delete(`/admin/users/${id}`),
   listRegistrationLinks: () =>
     api.get<{ data: RegistrationLink[] }>('/admin/registration-links').then(unwrap),

@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import AsyncSessionLocal
-from app.core.security import decode_token
+from app.core.security import decode_token, token_still_valid
 from app.models.user import User
 from app.services.list_service import get_list_for_user
 from app.services.user_ws_manager import user_manager
@@ -51,6 +51,10 @@ async def list_ws(
 
     # 2. Authorize: same access check as REST. Use a fresh DB session.
     async with AsyncSessionLocal() as db:
+        user = await db.get(User, user_id)
+        if user is None or not user.is_active or not token_still_valid(payload, user):
+            await websocket.close(code=CODE_UNAUTHORIZED)
+            return
         try:
             await get_list_for_user(db, list_id, user_id)
         except ValueError:
@@ -117,6 +121,10 @@ async def user_ws(
             return
         if not user.is_active:
             logger.info("user ws reject: user_id=%s deactivated", user_id)
+            await websocket.close(code=CODE_UNAUTHORIZED)
+            return
+        if not token_still_valid(payload, user):
+            logger.info("user ws reject: user_id=%s session ended", user_id)
             await websocket.close(code=CODE_UNAUTHORIZED)
             return
 

@@ -1,27 +1,17 @@
 import logging
-import secrets
-import string
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.security import (
-    create_invite_token,
-    create_reset_token,
-    hash_password,
-)
+from app.core.security import create_invite_token, unusable_password_hash
 from app.email.sender import mail_enabled, send_email
-from app.email.templates import invite_email, password_reset_email
+from app.email.templates import invite_email
 from app.models.list import List as ListModel
 from app.models.user import User, UserRole
+from app.services.auth_service import end_sessions
 
 logger = logging.getLogger(__name__)
-
-
-def generate_temp_password(length: int = 14) -> str:
-    alphabet = string.ascii_letters + string.digits + "!@#$%"
-    return "".join(secrets.choice(alphabet) for _ in range(length))
 
 
 async def list_users(db: AsyncSession, q: str | None = None) -> list[tuple[User, int]]:
@@ -39,15 +29,16 @@ async def list_users(db: AsyncSession, q: str | None = None) -> list[tuple[User,
 
 
 async def create_user(
-    db: AsyncSession, email: str, name: str, password: str, role: UserRole
+    db: AsyncSession, email: str, name: str, role: UserRole
 ) -> User:
+    """No password: the person signs in with a code sent to this address."""
     existing = await db.execute(select(User).where(User.email == email.lower()))
     if existing.scalar_one_or_none():
         raise ValueError("Email already registered")
     user = User(
         email=email.lower(),
         name=name,
-        hashed_password=hash_password(password),
+        hashed_password=unusable_password_hash(),
         role=role,
         is_active=True,
         email_verified=False,
@@ -75,12 +66,12 @@ async def invite_user(
 
     # Stub user that will be activated when the invite is accepted. We commit
     # it *before* sending so the JWT can resolve to a user row when clicked,
-    # but we roll it back if Brevo rejects the send — otherwise we'd leave a
+    # but we roll it back if the mail server rejects the send — otherwise we'd leave a
     # dead inactive account that the admin thinks they invited.
     user = User(
         email=email.lower(),
         name=name,
-        hashed_password=hash_password(secrets.token_urlsafe(32)),
+        hashed_password=unusable_password_hash(),
         role=role,
         is_active=False,
         email_verified=False,
@@ -94,7 +85,7 @@ async def invite_user(
 
     # Mail switched off: keep the account and log the link, so an air-gapped
     # instance can still onboard people out-of-band (docs/EMAIL.md). Refusing
-    # here used to make inviting impossible without Brevo.
+    # here used to make inviting impossible without a mail setup.
     if not mail_enabled():
         logger.warning("Email disabled — invite link for %s: %s", email, invite_url)
         return user, False
@@ -105,7 +96,7 @@ async def invite_user(
         await db.delete(user)
         await db.commit()
         raise MailDeliveryError(
-            "Brevo hat den Versand abgelehnt — Backend-Log prüfen. Einladung wurde nicht gespeichert."
+            "Der SMTP-Server hat den Versand abgelehnt oder war nicht erreichbar — Backend-Log prüfen. Einladung wurde nicht gespeichert."
         )
     return user, True
 
@@ -128,6 +119,10 @@ async def update_user(
     if email is not None:
         user.email = email.lower()
     if is_active is not None:
+        if user.is_active and not is_active:
+            # Ends every running session now; tokens from before stay invalid even if the
+            # account is switched on again later.
+            end_sessions(user)
         user.is_active = is_active
     if role is not None:
         user.role = role
@@ -143,21 +138,3 @@ async def delete_user(db: AsyncSession, user_id: int) -> None:
         raise ValueError("User not found")
     await db.delete(user)
     await db.commit()
-
-
-async def admin_reset_password(db: AsyncSession, user_id: int) -> bool:
-    """Returns True when the mail actually went out; False when mail is off
-    and the link only reached the log."""
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if not user:
-        raise ValueError("User not found")
-    token = create_reset_token(str(user.id))
-    reset_url = f"{settings.FRONTEND_URL}/reset-password?token={token}"
-    if not mail_enabled():
-        logger.warning("Email disabled — reset link for %s: %s", user.email, reset_url)
-        return False
-    subject, html = password_reset_email(user.name, reset_url)
-    if not await send_email(user.email, subject, html):
-        raise MailDeliveryError("Brevo hat den Versand abgelehnt — Backend-Log prüfen")
-    return True

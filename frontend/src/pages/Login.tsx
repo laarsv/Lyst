@@ -1,38 +1,71 @@
-import { useState, type FormEvent, useId} from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { KeyRound } from 'lucide-react';
 import { AuthApi } from '@/api/endpoints';
 import { useAuthStore } from '@/store/auth';
 import { getApiError } from '@/api/client';
+import { CodeStep } from '@/components/CodeStep';
+import { forgetCode, pendingCode, rememberCode, type PendingCode } from '@/lib/loginCode';
+import { passkeyError, passkeySupported, signInWithPasskey } from '@/lib/passkey';
+import { markPasskeyPrompt } from '@/lib/passkeyPrompt';
+import type { AuthResponse } from '@/types';
 
 export function LoginPage() {
   const fid = useId();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [pending, setPending] = useState<PendingCode | null>(() => {
+    const p = pendingCode();
+    return p && !p.registration ? p : null;
+  });
+  const [email, setEmail] = useState(pending?.email ?? '');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mailOn, setMailOn] = useState(true);
   const setAuth = useAuthStore((s) => s.setAuth);
   const nav = useNavigate();
-  const loc = useLocation() as any;
+  const loc = useLocation() as { state?: { from?: { pathname?: string } } };
+
+  useEffect(() => {
+    AuthApi.methods()
+      .then((m) => setMailOn(m.mail))
+      .catch(() => {});
+  }, []);
+
+  const signedIn = (r: AuthResponse) => {
+    setAuth({ accessToken: r.access_token, userId: r.user_id, email: r.email, name: r.name, role: r.role });
+    nav(loc.state?.from?.pathname ?? (r.role === 'admin' ? '/admin' : '/'), { replace: true });
+  };
+
+  const sendCode = async (address: string) => {
+    const r = await AuthApi.requestCode(address);
+    const p = { email: address, codeId: r.code_id };
+    rememberCode(p, r.valid_seconds);
+    setPending(p);
+  };
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    setLoading(true);
+    setBusy(true);
     try {
-      const r = await AuthApi.login(email, password);
-      setAuth({
-        accessToken: r.access_token,
-        userId: r.user_id,
-        email: r.email,
-        name: r.name,
-        role: r.role,
-      });
-      const dest = loc.state?.from?.pathname ?? (r.role === 'admin' ? '/admin' : '/');
-      nav(dest, { replace: true });
-    } catch (e) {
-      setError(getApiError(e, 'Anmeldung fehlgeschlagen'));
+      await sendCode(email.trim());
+    } catch (err) {
+      setError(getApiError(err, 'Der Code konnte nicht gesendet werden.'));
     } finally {
-      setLoading(false);
+      setBusy(false);
+    }
+  };
+
+  const withPasskey = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const r = await signInWithPasskey();
+      if (r) signedIn(r);
+    } catch (err) {
+      const text = passkeyError(err);
+      if (text !== null) setError(text ?? getApiError(err, 'Anmeldung mit Passkey fehlgeschlagen.'));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -40,55 +73,66 @@ export function LoginPage() {
     <div className="min-h-full flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-md card p-8">
         <div className="text-center mb-6">
-          <img
-            src="/logo.png"
-            alt=""
-            width="64"
-            height="64"
-            className="size-16 mx-auto rounded-xl"
-          />
+          <img src="/logo.png" alt="" width="64" height="64" className="size-16 mx-auto rounded-xl" />
           <div className="wordmark text-2xl mt-3">lyst</div>
           <div className="text-muted mt-2">Bei deinem Konto anmelden</div>
         </div>
-        <form onSubmit={onSubmit} className="space-y-4">
-          <div>
-            <label className="label" htmlFor={`${fid}-e-mail`}>E-Mail</label>
-            <input
-              id={`${fid}-e-mail`}
-              type="email"
-              className="input"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
+
+        {pending ? (
+          <CodeStep
+            email={pending.email}
+            verify={(code) => AuthApi.verifyCode(pending.codeId, code)}
+            resend={() => sendCode(pending.email)}
+            onBack={() => {
+              forgetCode();
+              setPending(null);
+            }}
+            onSignedIn={(r) => {
+              markPasskeyPrompt();
+              signedIn(r);
+            }}
+          />
+        ) : (
+          <div className="space-y-4">
+            {passkeySupported() && (
+              <button type="button" className="btn-secondary w-full gap-2" disabled={busy} onClick={withPasskey}>
+                <KeyRound size={16} aria-hidden="true" /> Mit Passkey anmelden
+              </button>
+            )}
+            <form onSubmit={onSubmit} className="space-y-4">
+              <div>
+                <label className="label" htmlFor={`${fid}-e-mail`}>E-Mail</label>
+                <input
+                  id={`${fid}-e-mail`}
+                  type="email"
+                  className="input"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+              {error && (
+                <div role="alert" className="text-sm text-danger bg-danger-50 border border-danger/30 rounded-lg p-3">
+                  {error}
+                </div>
+              )}
+              <button type="submit" className="btn-primary w-full" disabled={busy}>
+                {busy ? 'Bitte warten…' : 'Code senden'}
+              </button>
+            </form>
+            <p className="text-sm text-muted">
+              Du bekommst einen 6-stelligen Code per Mail, ein Passwort gibt es nicht mehr. Du hattest
+              eins? Nimm einfach deine bisherige Adresse, deine Listen, Rezepte und Notizen sind alle noch da.
+            </p>
+            {!mailOn && (
+              <p className="text-sm text-muted">
+                Dieser Server verschickt keine Mails. Deinen Code bekommst du von der Person, die lyst
+                betreibt.
+              </p>
+            )}
           </div>
-          <div>
-            <label className="label" htmlFor={`${fid}-passwort`}>Passwort</label>
-            <input
-              id={`${fid}-passwort`}
-              type="password"
-              className="input"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </div>
-          {error && (
-            <div className="text-sm text-danger bg-danger-50 border border-danger/30 rounded-lg p-3">
-              {error}
-            </div>
-          )}
-          <button type="submit" className="btn-primary w-full" disabled={loading}>
-            {loading ? 'Anmelden…' : 'Anmelden'}
-          </button>
-        </form>
-        <div className="text-center text-sm mt-6">
-          <Link to="/forgot-password" className="text-brand hover:underline">
-            Passwort vergessen?
-          </Link>
-        </div>
+        )}
       </div>
     </div>
   );

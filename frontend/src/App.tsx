@@ -2,8 +2,6 @@ import { useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { consumeStartRedirect } from '@/store/startPage';
 import { LoginPage } from '@/pages/Login';
-import { ForgotPasswordPage } from '@/pages/ForgotPassword';
-import { ResetPasswordPage } from '@/pages/ResetPassword';
 import { AcceptInvitePage } from '@/pages/AcceptInvite';
 import { RegisterPage } from '@/pages/Register';
 import { DashboardPage } from '@/pages/Dashboard';
@@ -60,8 +58,9 @@ export default function App() {
       <InstallPrompt />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        {/* Old password-reset links from mails: sign-in is by code now. */}
+        <Route path="/forgot-password" element={<Navigate to="/login" replace />} />
+        <Route path="/reset-password" element={<Navigate to="/login" replace />} />
         <Route path="/accept-invite" element={<AcceptInvitePage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/s/:token" element={<PublicSharePage />} />

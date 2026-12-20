@@ -8,6 +8,7 @@ import { SyncStatusBadge } from '@/components/SyncStatusBadge';
 import { NotificationBell } from '@/components/NotificationBell';
 import { AccountMenu } from '@/components/AccountMenu';
 import { NavMoreMenu } from '@/components/NavMoreMenu';
+import { PasskeyPrompt } from '@/components/PasskeyPrompt';
 import { splitNav, useNavPrefs } from '@/store/navPrefs';
 import { useOverviewRouteRefresh } from '@/hooks/useOverviewQuery';
 import { useUserWebSocket } from '@/hooks/useUserWebSocket';
@@ -243,6 +244,7 @@ export function AppShell() {
       </main>
 
       <SearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <PasskeyPrompt />
     </div>
   );
 }

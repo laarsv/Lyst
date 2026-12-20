@@ -4,7 +4,6 @@ from typing import Annotated
 from pydantic import (
     BaseModel,
     ConfigDict,
-    EmailStr,
     Field,
     StringConstraints,
     computed_field,
@@ -40,5 +39,6 @@ class RegistrationLinkOut(BaseModel):
 class RegisterRequest(BaseModel):
     token: str = Field(min_length=1, max_length=64)
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
-    email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
+    # The address comes from the redeemed mail code, never from the form.
+    code_id: str = Field(min_length=1, max_length=100)
+    code: str = Field(min_length=1, max_length=40)

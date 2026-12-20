@@ -1,10 +1,14 @@
+import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 
 from app.core.config import settings
+
+if TYPE_CHECKING:
+    from app.models.user import User
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -13,15 +17,34 @@ def hash_password(password: str) -> str:
     return pwd_context.hash(password)
 
 
-def verify_password(plain: str, hashed: str) -> bool:
-    return pwd_context.verify(plain, hashed)
+def unusable_password_hash() -> str:
+    """Accounts no longer have a password. The column stays NOT NULL (old hashes are the way
+    back for four weeks), so new accounts get the hash of a random value nobody ever sees: the
+    previous release would still answer such a login with a clean 401."""
+    return hash_password(secrets.token_urlsafe(32))
 
 
 def _create_token(data: dict[str, Any], expires_delta: timedelta, token_type: str) -> str:
     to_encode = data.copy()
     now = datetime.now(timezone.utc)
-    to_encode.update({"exp": now + expires_delta, "iat": now, "type": token_type})
+    # "sat" = issue time in milliseconds. JWT's own "iat" has whole seconds only, too coarse to
+    # tell a token issued just before "log out everywhere" from the fresh one issued just after.
+    to_encode.update(
+        {"exp": now + expires_delta, "iat": now, "sat": int(now.timestamp() * 1000), "type": token_type}
+    )
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+
+def token_still_valid(payload: dict[str, Any], user: "User") -> bool:
+    """False for a token issued before user.sessions_valid_after (deactivation, "log out on
+    all other devices"). Tokens from before this feature carry no "sat" and count as issued
+    at 0 — they keep working until the first cut-off is set for that account."""
+    if user.sessions_valid_after is None:
+        return True
+    issued_ms = payload.get("sat")
+    if not isinstance(issued_ms, int):
+        issued_ms = 0
+    return issued_ms >= int(user.sessions_valid_after.timestamp() * 1000)
 
 
 def create_access_token(subject: str, role: str) -> str:
@@ -37,14 +60,6 @@ def create_refresh_token(subject: str) -> str:
         {"sub": subject},
         timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
         "refresh",
-    )
-
-
-def create_reset_token(subject: str) -> str:
-    return _create_token(
-        {"sub": subject},
-        timedelta(hours=settings.RESET_TOKEN_EXPIRE_HOURS),
-        "reset",
     )
 
 

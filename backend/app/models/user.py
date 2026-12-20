@@ -24,6 +24,8 @@ class User(Base, TimestampMixin):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Unused since sign-in by mail code + passkey (alembic 0035). Old hashes are kept for
+    # four weeks as a way back; new accounts get the hash of a random, never-shown value.
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[UserRole] = mapped_column(
         # values_callable: store the enum *value* ("admin"/"user") in PG instead of
@@ -41,6 +43,12 @@ class User(Base, TimestampMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Tokens issued before this moment are rejected (alembic 0035). Set when an admin
+    # deactivates the account and by "Auf allen anderen Geräten abmelden", so neither a
+    # re-activation nor a stolen refresh cookie brings an old session back.
+    sessions_valid_after: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     # Recipe-book sharing — see alembic 0011. Token gives anyone the URL
     # public read-only access to the user's whole recipe collection.
     recipe_book_share_token: Mapped[str | None] = mapped_column(

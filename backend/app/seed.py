@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
-from app.core.security import hash_password
+from app.core.security import unusable_password_hash
 from app.models.fitness import Exercise, ExerciseLocation, ExerciseType, TrackingType
 from app.models.user import User, UserRole
 from app.seed_data.exercises import EXERCISES
@@ -33,7 +33,7 @@ async def seed_admin() -> None:
         admin = User(
             email=settings.INITIAL_ADMIN_EMAIL.lower(),
             name=settings.INITIAL_ADMIN_NAME,
-            hashed_password=hash_password(settings.INITIAL_ADMIN_PASSWORD),
+            hashed_password=unusable_password_hash(),
             role=UserRole.ADMIN,
             is_active=True,
             email_verified=True,

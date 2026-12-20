@@ -32,9 +32,9 @@ Variables are grouped the same way as in `.env.example`: **Database**,
 | `SECRET_KEY` | **yes** | — | Signs every JWT. Must be a long random string. Generate with `openssl rand -hex 32`. Rotating it logs everyone out. |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | no | `15` | Lifetime of the in-memory access token. |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | no | `7` | Lifetime of the httpOnly refresh-cookie. Sliding window — extended on every refresh. |
-| `INITIAL_ADMIN_EMAIL` | no | `admin@lyst.local` | Email of the seed admin user. Created only if the database has no users. |
-| `INITIAL_ADMIN_PASSWORD` | **yes** | — | Password of the seed admin user. Change it from the UI on first login. |
+| `INITIAL_ADMIN_EMAIL` | no | `admin@lyst.local` | Email of the seed admin user. Created only if the database has no users. The admin signs in with a code sent to this address — see [LOGIN.md](LOGIN.md). |
 | `INITIAL_ADMIN_NAME` | no | `Admin` | Display name of the seed admin user. |
+| `TRUSTED_PROXY_HOPS` | no | `1` | Reverse proxies that append to `X-Forwarded-For`, counting Lyst's own nginx. `1` = port 8091 reached directly, `2` = one more proxy in front (NPM, Caddy, Traefik). Used for the per-IP limit of sign-in codes. |
 
 ---
 
@@ -42,22 +42,29 @@ Variables are grouped the same way as in `.env.example`: **Database**,
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `FRONTEND_URL` | no | `http://localhost:8091` | Public URL the browser uses. Used in invite emails, password-reset links, and the QR-code share link — must match what users actually see. |
+| `FRONTEND_URL` | no | `http://localhost:8091` | Public URL the browser uses. Used in invite emails and the QR-code share link, and as the passkey domain (changing the domain later makes every passkey unusable) — must match what users actually see. |
 | `BACKEND_CORS_ORIGINS` | no | `http://localhost:8091,http://localhost:5173` | Comma-separated list of origins the API accepts. **Must include** `FRONTEND_URL`. No trailing slashes. |
 
 ---
 
-## Email — Brevo (optional)
+## Email — SMTP (optional)
 
-If left blank, all email features degrade gracefully: invitation links and
-password-reset links are printed to the backend log instead of sent. See
+Mail goes out over SMTP with any provider or mail server. Mail is on once
+`SMTP_HOST`, `SMTP_USER` and `SMTP_PASSWORD` are all set. If left blank,
+all email features degrade gracefully: invitation links are printed to the
+backend log instead of sent, and sign-in codes are handed out with
+`scripts.login_code` (see [LOGIN.md](LOGIN.md)). See
 [EMAIL.md](./EMAIL.md) for how to set this up.
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `BREVO_API_KEY` | no | empty (mail disabled) | Brevo API key from <https://app.brevo.com/settings/keys/api>. |
-| `BREVO_FROM_EMAIL` | no | `info@vrwb.de` | Sender address, e.g. `info@your-domain.app`. Must be a verified sender/domain in your Brevo account. |
-| `BREVO_FROM_NAME` | no | `Lyst` | Display name shown as the sender in the inbox. |
+| `SMTP_HOST` | no | empty (mail disabled) | SMTP server name. |
+| `SMTP_PORT` | no | `587` | SMTP port. 587 (STARTTLS) is recommended; many hosts block outbound 25 and 465. |
+| `SMTP_USER` | no | empty (mail disabled) | SMTP login name. |
+| `SMTP_PASSWORD` | no | empty (mail disabled) | SMTP login password. Secret, never logged. |
+| `SMTP_SECURITY` | no | `auto` | `auto` (TLS from the first byte on port 465, STARTTLS otherwise), `starttls` or `ssl`. The server certificate and host name are always verified. |
+| `SMTP_FROM_EMAIL` | no | `info@vrwb.de` | Sender address, e.g. `info@your-domain.app`. Must be an address your SMTP account may send from. Empty in the backend = `SMTP_USER`. |
+| `SMTP_FROM_NAME` | no | `Lyst` | Display name shown as the sender in the inbox. |
 
 ---
 
@@ -163,12 +170,14 @@ both.
 POSTGRES_PASSWORD=<openssl rand -hex 16>
 SECRET_KEY=<openssl rand -hex 32>
 INITIAL_ADMIN_EMAIL=admin@your-domain.app
-INITIAL_ADMIN_PASSWORD=<a strong password>
 FRONTEND_URL=https://lyst.your-domain.app
 BACKEND_CORS_ORIGINS=https://lyst.your-domain.app
-BREVO_API_KEY=xkeysib-xxxxxxxxxxxxxxxxxxxxxxxx
-BREVO_FROM_EMAIL=info@your-domain.app
-BREVO_FROM_NAME=Lyst
+SMTP_HOST=smtp.your-provider.example
+SMTP_PORT=587
+SMTP_USER=lyst@your-domain.app
+SMTP_PASSWORD=<the account's password>
+SMTP_FROM_EMAIL=lyst@your-domain.app
+SMTP_FROM_NAME=Lyst
 ```
 
 ### External Postgres (e.g. managed)
@@ -215,7 +224,9 @@ OLLAMA_BASE_URL=http://ollama:11434
 Just leave the optional sections empty:
 
 ```ini
-BREVO_API_KEY=
+SMTP_HOST=
+SMTP_USER=
+SMTP_PASSWORD=
 ANTHROPIC_API_KEY=
 # OLLAMA_BASE_URL pointing at an unreachable host is fine — AI features
 # return a clean error in the UI, nothing else breaks.

@@ -1,73 +1,51 @@
 import logging
-from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.security import (
-    create_reset_token,
-    hash_password,
-    verify_password,
-)
-from app.email.sender import mail_enabled, send_email
-from app.email.templates import password_reset_email, welcome_email
+from app.email.sender import send_email
+from app.email.templates import welcome_email
+from app.models.base import utcnow
 from app.models.user import User
 
 logger = logging.getLogger(__name__)
 
 
-async def authenticate(db: AsyncSession, email: str, password: str) -> User | None:
+async def get_active_user_by_email(db: AsyncSession, email: str) -> User | None:
+    """Who may sign in: an existing, active account with exactly this address. Lyst has no
+    open sign-up — accounts come from the admin, an invite or a registration link."""
     result = await db.execute(select(User).where(User.email == email.lower()))
     user = result.scalar_one_or_none()
-    if not user or not user.is_active:
+    if user is None or not user.is_active:
         return None
-    if not verify_password(password, user.hashed_password):
-        return None
-    user.last_login = datetime.now(timezone.utc)
+    return user
+
+
+def end_sessions(user: User) -> None:
+    """Every access/refresh token issued before now stops working (security.token_still_valid).
+    The caller commits."""
+    user.sessions_valid_after = utcnow()
+
+
+async def mark_signed_in(db: AsyncSession, user: User) -> None:
+    user.last_login = utcnow()
     await db.commit()
     await db.refresh(user)
-    return user
 
 
-async def request_password_reset(db: AsyncSession, email: str) -> None:
-    """Always returns success (no user enumeration). Sends email if user exists."""
-    result = await db.execute(select(User).where(User.email == email.lower()))
-    user = result.scalar_one_or_none()
-    if not user or not user.is_active:
-        return
-    token = create_reset_token(str(user.id))
-    reset_url = f"{settings.FRONTEND_URL}/reset-password?token={token}"
-    # Der Endpunkt meldet aus Prinzip immer Erfolg (kein User-Enumeration),
-    # deshalb ist das Log die EINZIGE Stelle, an der ein Fehlversand sichtbar
-    # wird — vorher fiel das Ergebnis von send_email hier stillschweigend weg.
-    if not mail_enabled():
-        logger.warning("Email disabled — reset link for %s: %s", user.email, reset_url)
-        return
-    subject, html = password_reset_email(user.name, reset_url)
-    if not await send_email(user.email, subject, html):
-        logger.error("Password reset mail to %s was NOT delivered", user.email)
-
-
-async def confirm_password_reset(db: AsyncSession, user_id: int, new_password: str) -> User:
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if not user or not user.is_active:
-        raise ValueError("User not found or inactive")
-    user.hashed_password = hash_password(new_password)
-    await db.commit()
-    return user
-
-
-async def accept_invite(
-    db: AsyncSession, email: str, name: str, password: str
-) -> User:
+async def accept_invite(db: AsyncSession, email: str, name: str) -> User:
+    """The invite link came by mail to exactly this address, so following it proves the
+    address: activate and sign in, no password and no extra code."""
     result = await db.execute(select(User).where(User.email == email.lower()))
     user = result.scalar_one_or_none()
     if not user:
         raise ValueError("Invite invalid")
+    if not user.is_active and user.email_verified:
+        # Already accepted once and later deactivated by an admin: the old invite link must
+        # not switch the account back on.
+        raise ValueError("Invite invalid")
     user.name = name
-    user.hashed_password = hash_password(password)
     user.email_verified = True
     user.is_active = True
     await db.commit()
