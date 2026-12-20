@@ -12,7 +12,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import hash_password
+from app.core.security import unusable_password_hash
 from app.models.base import utcnow
 from app.models.registration_link import RegistrationLink
 from app.models.user import User, UserRole
@@ -65,7 +65,7 @@ async def is_link_usable(db: AsyncSession, token: str) -> bool:
 
 
 async def register_with_link(
-    db: AsyncSession, token: str, email: str, name: str, password: str
+    db: AsyncSession, token: str, email: str, name: str
 ) -> User:
     """Create a normal user through a registration link. Raises ValueError (with a
     user-facing German message) when the link is unusable or the e-mail is taken."""
@@ -91,11 +91,11 @@ async def register_with_link(
     user = User(
         email=email,
         name=name,
-        hashed_password=hash_password(password),
+        hashed_password=unusable_password_hash(),
         role=UserRole.USER,
         is_active=True,
-        # Nobody verified this address; nothing in the app gates on it.
-        email_verified=False,
+        # The caller redeemed a mail code for exactly this address.
+        email_verified=True,
     )
     db.add(user)
     try:

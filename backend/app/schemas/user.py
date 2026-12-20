@@ -11,7 +11,6 @@ class UserBase(BaseModel):
 
 
 class UserCreate(UserBase):
-    password: str = Field(min_length=8, max_length=128)
     role: UserRole = UserRole.USER
 
 
@@ -31,8 +30,6 @@ class UserUpdate(BaseModel):
 class UserSelfUpdate(BaseModel):
     name: str | None = None
     email: EmailStr | None = None
-    current_password: str | None = None
-    new_password: str | None = Field(default=None, min_length=8, max_length=128)
 
 
 class UserOut(UserBase):
@@ -47,8 +44,3 @@ class UserOut(UserBase):
 
 class AdminUserOut(UserOut):
     list_count: int = 0
-
-
-class UserCreateResponse(BaseModel):
-    user: UserOut
-    temp_password: str

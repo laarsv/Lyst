@@ -6,6 +6,7 @@ alembic==1.13.3
 pydantic==2.9.2
 pydantic-settings==2.6.0
 python-jose[cryptography]==3.3.0
+# passlib/bcrypt: only for unusable_password_hash() while the old hashes are kept as a way back.
 passlib[bcrypt]==1.7.4
 bcrypt==4.0.1
 python-multipart==0.0.12
@@ -33,3 +34,5 @@ pypdf==4.3.1
 # Recipe import from Instagram reels/posts: reads the caption + thumbnail
 # (no video download). Instagram changes often — bump this when it breaks.
 yt-dlp==2026.11.23
+# Passkeys (WebAuthn) for sign-in, next to the mail code (routers/passkeys.py).
+webauthn==2.7.1

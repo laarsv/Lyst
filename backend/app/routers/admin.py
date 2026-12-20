@@ -13,17 +13,14 @@ from app.schemas.registration import RegistrationLinkCreate, RegistrationLinkOut
 from app.schemas.user import (
     AdminUserOut,
     UserCreate,
-    UserCreateResponse,
     UserInvite,
     UserOut,
     UserUpdate,
 )
 from app.services.admin_service import (
     MailDeliveryError,
-    admin_reset_password,
     create_user,
     delete_user,
-    generate_temp_password,
     invite_user,
     list_users,
     update_user,
@@ -87,16 +84,11 @@ async def get_users(q: str | None = None, db: AsyncSession = Depends(get_db)):
 
 @router.post("/users", status_code=status.HTTP_201_CREATED)
 async def post_user(payload: UserCreate, db: AsyncSession = Depends(get_db)):
-    temp = payload.password or generate_temp_password()
     try:
-        user = await create_user(db, payload.email, payload.name, temp, payload.role)
+        user = await create_user(db, payload.email, payload.name, payload.role)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    return ok(
-        UserCreateResponse(
-            user=UserOut.model_validate(user), temp_password=temp
-        ).model_dump(mode="json")
-    )
+    return ok(UserOut.model_validate(user).model_dump(mode="json"))
 
 
 @router.post("/users/invite", status_code=status.HTTP_201_CREATED)
@@ -152,26 +144,6 @@ async def patch_user(user_id: int, payload: UserUpdate, db: AsyncSession = Depen
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     return ok(UserOut.model_validate(user).model_dump(mode="json"))
-
-
-@router.post("/users/{user_id}/reset-password")
-async def post_reset(user_id: int, db: AsyncSession = Depends(get_db)):
-    try:
-        mailed = await admin_reset_password(db, user_id)
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
-    except MailDeliveryError as e:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
-    return ok(
-        {
-            "mailed": mailed,
-            "message": (
-                "Reset-Link per E-Mail gesendet"
-                if mailed
-                else "E-Mail ist deaktiviert — der Reset-Link steht im Backend-Log"
-            ),
-        }
-    )
 
 
 @router.delete("/users/{user_id}", status_code=status.HTTP_200_OK)
