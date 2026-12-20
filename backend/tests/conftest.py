@@ -12,6 +12,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-not-for-production")
 import pytest  # noqa: E402
 import pytest_asyncio  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
+from pydantic import SecretStr  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.ext.asyncio import create_async_engine  # noqa: E402
 from sqlalchemy.pool import NullPool  # noqa: E402
@@ -50,16 +51,23 @@ async def clean_db():
     yield
 
 
+def mail_on(monkeypatch) -> None:
+    """SMTP counts as configured (host, user and password set)."""
+    monkeypatch.setattr(settings, "SMTP_HOST", "smtp.example.test")
+    monkeypatch.setattr(settings, "SMTP_USER", "login@example.test")
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", SecretStr("test-password"))
+
+
 @pytest.fixture
 def outbox(monkeypatch):
-    """Mail is "configured" and every sent mail lands here instead of Brevo."""
+    """Mail is "configured" and every sent mail lands here instead of the SMTP server."""
     sent: list[dict] = []
 
     async def fake_send(to, subject, html, text=None):
         sent.append({"to": to, "subject": subject, "html": html, "text": text})
         return True
 
-    monkeypatch.setattr(settings, "BREVO_API_KEY", "test-key")
+    mail_on(monkeypatch)
     monkeypatch.setattr(auth_router, "send_email", fake_send)
     return sent
 

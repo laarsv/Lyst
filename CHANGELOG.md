@@ -4,11 +4,14 @@ Alle nennenswerten Änderungen pro Release. Datumsangaben sind ISO 8601.
 
 ## Unveröffentlicht
 
-Mailversand über SMTP statt Brevo.
+Anmeldung per Code und Passkey statt Passwort; Mailversand über SMTP statt Brevo.
 
 ### Breaking
 
-- **Brevo entfernt** — Lyst versendet Mails (Einladung, Passwort-Reset,
+- **Keine Passwörter mehr** — Anmeldung mit 6-stelligem Code per Mail, danach
+  Passkey (`docs/LOGIN.md`). „Passwort vergessen“ und Zurücksetzen entfallen.
+  Bestehende Konten melden sich mit derselben Adresse an. Siehe `MIGRATION.md`.
+- **Brevo entfernt** — Lyst versendet Mails (Anmelde-Code, Einladung,
   Erinnerungen, Erwähnungen, Aufgaben, Teilen) jetzt über SMTP, mit jedem
   Anbieter oder Mailserver. Die Variablen `BREVO_API_KEY`, `BREVO_FROM_EMAIL`
   und `BREVO_FROM_NAME` entfallen. Neu: `SMTP_HOST`, `SMTP_PORT` (587),
@@ -16,7 +19,8 @@ Mailversand über SMTP statt Brevo.
   (ersetzt `BREVO_FROM_EMAIL`), `SMTP_FROM_NAME` (ersetzt `BREVO_FROM_NAME`).
   Mail ist aktiv, sobald Host, Nutzer und Passwort gesetzt sind. Wer Mail
   nutzt, muss die `.env` anpassen (siehe `docs/EMAIL.md`); ohne Anpassung
-  ist Mail aus und die Links erscheinen im Backend-Log.
+  ist Mail aus: Einladungslinks erscheinen im Backend-Log, Anmelde-Codes
+  holt der Betreiber mit `python -m scripts.login_code <adresse>`.
 - Mails haben jetzt einen Text- und einen HTML-Teil; Zertifikat und Hostname
   des Mailservers werden immer geprüft.
 

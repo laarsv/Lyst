@@ -1,8 +1,6 @@
 import asyncio
-import json
 import logging
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import smtplib
 
 import pytest
 from sqlalchemy import select, update
@@ -14,7 +12,7 @@ from app.routers import auth as auth_router
 from app.routers.auth import client_ip
 from app.services import login_code_service as codes
 from app.services.login_code_service import clean_email, network
-from tests.conftest import code_from, make_user, new_client, sign_in
+from tests.conftest import code_from, mail_on, make_user, new_client, sign_in
 
 IP = {"x-forwarded-for": "198.51.100.7"}
 
@@ -257,7 +255,7 @@ async def test_other_account_sees_nothing(client, outbox):
 
 async def test_failed_send_is_502_and_does_not_count_for_the_address(client, monkeypatch):
     await make_user()
-    monkeypatch.setattr(settings, "BREVO_API_KEY", "test-key")
+    mail_on(monkeypatch)
 
     async def broken(*args, **kwargs):
         return False
@@ -275,57 +273,77 @@ async def test_failed_send_is_502_and_does_not_count_for_the_address(client, mon
     assert (await request_code(client, headers=IP)).status_code == 429
 
 
-class _FakeBrevo(BaseHTTPRequestHandler):
-    received: list = []
-    status = 201
+class _FakeSMTP:
+    """Stands in for smtplib.SMTP: records the conversation instead of opening a connection.
+    Everything above it (address check, message building, STARTTLS, login, recipients) is the
+    real sender code. Delivery to a real mail server is not covered here."""
 
-    def do_POST(self):  # noqa: N802
-        body = json.loads(self.rfile.read(int(self.headers["content-length"])))
-        type(self).received.append({"body": body, "api_key": self.headers.get("api-key")})
-        self.send_response(type(self).status)
-        self.send_header("content-type", "application/json")
-        self.end_headers()
-        self.wfile.write(b'{"messageId":"x"}' if type(self).status < 300 else b'{"message":"nope"}')
+    sent: list = []
+    calls: list = []
+    fail: Exception | None = None
 
-    def log_message(self, *args):
+    def __init__(self, host, port, timeout=None, context=None):
+        type(self).calls.append(f"connect:{host}:{port}")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def ehlo(self):
         pass
+
+    def starttls(self, context=None):
+        type(self).calls.append("starttls")
+
+    def login(self, user, password):
+        type(self).calls.append(f"login:{user}")
+
+    def send_message(self, msg, from_addr, to_addrs):
+        if type(self).fail:
+            raise type(self).fail
+        type(self).sent.append({"msg": msg, "from": from_addr, "to": to_addrs})
 
 
 @pytest.fixture
-def fake_brevo(monkeypatch):
-    server = HTTPServer(("127.0.0.1", 0), _FakeBrevo)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    _FakeBrevo.received = []
-    _FakeBrevo.status = 201
-    monkeypatch.setattr(settings, "BREVO_API_KEY", "test-key")
-    monkeypatch.setattr(settings, "BREVO_API_URL", f"http://127.0.0.1:{server.server_port}/v3/smtp/email")
-    yield _FakeBrevo
-    server.shutdown()
+def fake_smtp(monkeypatch):
+    from app.email import sender
+
+    _FakeSMTP.sent, _FakeSMTP.calls, _FakeSMTP.fail = [], [], None
+    monkeypatch.setattr(sender.smtplib, "SMTP", _FakeSMTP)
+    mail_on(monkeypatch)
+    monkeypatch.setattr(settings, "SMTP_PORT", 587)
+    monkeypatch.setattr(settings, "SMTP_SECURITY", "auto")
+    return _FakeSMTP
 
 
-async def test_real_send_against_a_fake_mail_api(client, fake_brevo):
+async def test_real_send_over_smtp(client, fake_smtp):
     await make_user()
     r = await request_code(client, "Anna@Example.org")
     assert r.status_code == 200
-    [mail] = fake_brevo.received
-    body = mail["body"]
-    assert body["to"] == [{"email": "anna@example.org"}]  # exactly one, set explicitly
-    assert body["subject"] == "Dein Code für lyst"
-    code = code_from({"text": body["textContent"]})
-    assert code in body["htmlContent"]
+    [mail] = fake_smtp.sent
+    assert mail["to"] == ["anna@example.org"]  # exactly one recipient, set explicitly
+    assert fake_smtp.calls == ["connect:smtp.example.test:587", "starttls", "login:login@example.test"]
+    msg = mail["msg"]
+    assert msg["To"] == "anna@example.org" and msg["Subject"] == "Dein Code für lyst"
+    text = msg.get_body(("plain",)).get_content()
+    html = msg.get_body(("html",)).get_content()
+    code = code_from({"text": text})
+    assert code in html
     assert (await verify(client, r.json()["data"]["code_id"], code)).status_code == 200
 
 
-async def test_mail_api_down_gives_a_clear_message(client, fake_brevo):
+async def test_smtp_down_gives_a_clear_message(client, fake_smtp):
     await make_user()
-    fake_brevo.status = 500
+    fake_smtp.fail = smtplib.SMTPServerDisconnected("gone")
     r = await request_code(client)
     assert r.status_code == 502 and "Passkey" in r.json()["detail"]
 
 
-async def test_log_never_contains_code_or_full_address(client, fake_brevo, caplog):
+async def test_log_never_contains_code_or_full_address(client, fake_smtp, caplog):
     await make_user()
-    fake_brevo.status = 500
+    fake_smtp.fail = smtplib.SMTPRecipientsRefused({"anna@example.org": (550, b"no anna@example.org")})
     with caplog.at_level(logging.INFO):
         await request_code(client)
     assert "anna@example.org" not in caplog.text.replace("a***@example.org", "")
@@ -336,7 +354,7 @@ async def test_log_never_contains_code_or_full_address(client, fake_brevo, caplo
 
 async def test_without_mail_the_operator_script_hands_out_the_code(client, monkeypatch, capsys):
     await make_user("admin@lyst.local", "Admin")
-    monkeypatch.setattr(settings, "BREVO_API_KEY", "")
+    monkeypatch.setattr(settings, "SMTP_HOST", "")
     r = await request_code(client, "admin@lyst.local")
     assert r.status_code == 200
     from scripts.login_code import main

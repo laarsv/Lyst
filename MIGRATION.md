@@ -8,7 +8,11 @@ Passwörter fallen weg: Anmeldung mit 6-stelligem Code per Mail, danach Passkey.
 1. **Backup:** `docker compose exec db pg_dumpall -U lyst > lyst-pre-login-code.dump`
 2. **`.env`:** `INITIAL_ADMIN_PASSWORD` wird nicht mehr gebraucht (darf stehen bleiben). Neu, nur
    hinter einem weiteren Proxy (Nginx Proxy Manager, Caddy, Traefik): `TRUSTED_PROXY_HOPS=2`.
-   Ohne `BREVO_API_KEY` holt der Betreiber Codes mit `python -m scripts.login_code <adresse>`.
+   **Mail läuft jetzt über SMTP statt Brevo** (die Anmelde-Codes hängen daran): `SMTP_HOST`,
+   `SMTP_USER`, `SMTP_PASSWORD` setzen, optional `SMTP_PORT` (587), `SMTP_SECURITY` (`auto`),
+   `SMTP_FROM_EMAIL`, `SMTP_FROM_NAME` (siehe [docs/EMAIL.md](docs/EMAIL.md)). `BREVO_*` wird nicht
+   mehr gelesen und kann nach der ersten echten Testmail raus. Ohne SMTP holt der Betreiber
+   Codes mit `python -m scripts.login_code <adresse>`.
 3. **Ausrollen:** wie immer (`./deploy.sh`), die Migration ist rein ergänzend (drei Tabellen, eine
    Spalte). Laufende Sitzungen bleiben gültig, niemand wird beim Ausrollen abgemeldet.
 4. **Rückweg:** Die Passwort-Hashes bleiben in `users.hashed_password`. Den vorigen Stand wieder
