@@ -355,7 +355,7 @@ async def post_categorize(
 from pydantic import BaseModel as _BaseModel, Field as _Field, ValidationError as _ValidationError
 
 from app.models.list import List as ListModel, ListType
-from app.services.ollama import OllamaError, call_text_json
+from app.services.ai_service import AIError, call_text_json
 
 
 # ---------- Feature 2: "Fehlt was?" ----------
@@ -397,9 +397,9 @@ async def post_ai_missing_items(
     )
     try:
         parsed = await call_text_json(
-            user_prompt, system=_AI_MISSING_SYSTEM, temperature=0.3,
+            user_prompt, db=db, system=_AI_MISSING_SYSTEM, temperature=0.3,
         )
-    except OllamaError as e:
+    except AIError as e:
         raise HTTPException(status_code=e.status, detail=e.message)
     if not isinstance(parsed, list):
         raise HTTPException(
@@ -463,10 +463,10 @@ async def post_ai_generate_list(
     try:
         parsed = await call_text_json(
             user_prompt,
-            system=_AI_GENERATE_LIST_SYSTEM,
+            db=db, system=_AI_GENERATE_LIST_SYSTEM,
             temperature=0.4,
         )
-    except OllamaError as e:
+    except AIError as e:
         raise HTTPException(status_code=e.status, detail=e.message)
     if not isinstance(parsed, dict):
         raise HTTPException(
@@ -538,9 +538,9 @@ async def post_ai_find_duplicates(
     user_prompt = f"Einträge:\n{catalog}\n\nWelche Einträge sind Doppelungen?"
     try:
         parsed = await call_text_json(
-            user_prompt, system=_AI_DUPLICATES_SYSTEM, temperature=0.2,
+            user_prompt, db=db, system=_AI_DUPLICATES_SYSTEM, temperature=0.2,
         )
-    except OllamaError as e:
+    except AIError as e:
         raise HTTPException(status_code=e.status, detail=e.message)
     if not isinstance(parsed, list):
         raise HTTPException(

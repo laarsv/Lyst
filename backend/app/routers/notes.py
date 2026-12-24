@@ -607,7 +607,7 @@ async def post_note_image(
 
 from pydantic import ValidationError as _ValidationError
 
-from app.services.ollama import OllamaError, call_text, call_text_json
+from app.services.ai_service import AIError, call_text, call_text_json
 
 
 async def _load_owned_note(db: AsyncSession, note_id: int, owner_id: int) -> Note:
@@ -668,9 +668,9 @@ async def post_ai_summarize(
     try:
         # json_mode=False — we want plain prose, not JSON.
         raw = await call_text(
-            user_prompt, system=_AI_SUMMARIZE_SYSTEM, temperature=0.3,
+            user_prompt, db=db, system=_AI_SUMMARIZE_SYSTEM, temperature=0.3,
         )
-    except OllamaError as e:
+    except AIError as e:
         raise HTTPException(status_code=e.status, detail=e.message)
     summary = (raw or "").strip()
     if not summary:
@@ -706,9 +706,9 @@ async def post_ai_title(
     user_prompt = f"Notiz-Inhalt:\n{_truncate_for_prompt(note.content, 2000)}"
     try:
         raw = await call_text(
-            user_prompt, system=_AI_TITLE_SYSTEM, temperature=0.4, max_tokens=60,
+            user_prompt, db=db, system=_AI_TITLE_SYSTEM, temperature=0.4, max_tokens=60,
         )
-    except OllamaError as e:
+    except AIError as e:
         raise HTTPException(status_code=e.status, detail=e.message)
     # Defensive cleanup — strip surrounding quotes/whitespace, clamp length.
     title = (raw or "").strip().strip('"\'').splitlines()[0].strip()
@@ -751,9 +751,9 @@ async def post_ai_note_tags(
     )
     try:
         parsed = await call_text_json(
-            user_prompt, system=_AI_NOTE_TAGS_SYSTEM, temperature=0.3,
+            user_prompt, db=db, system=_AI_NOTE_TAGS_SYSTEM, temperature=0.3,
         )
-    except OllamaError as e:
+    except AIError as e:
         raise HTTPException(status_code=e.status, detail=e.message)
     if not isinstance(parsed, list):
         raise HTTPException(

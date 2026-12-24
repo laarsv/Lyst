@@ -1,4 +1,4 @@
-"""Ollama-powered list-item categorizer.
+"""Provider-backed list-item categorizer.
 
 The category set and prompt branch on the list's `ListType`. SHOPPING and
 PACKING each carry their own fixed taxonomy + system prompt; CHECKLIST
@@ -18,8 +18,7 @@ from app.models.list_item import ListCategoryMemory
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.list import ListType
-from app.services.ollama import OllamaError, call_text_json
-from app.services.settings_service import get_ollama_model
+from app.services.ai_service import AIError, call_text_json
 
 logger = logging.getLogger(__name__)
 
@@ -106,9 +105,9 @@ async def categorize_item(
     list_type: ListType | None = None,
 ) -> str | None:
     """Return one of the type-appropriate categories, or None if:
-       - Ollama is unreachable
+       - the provider is unreachable
        - the list type has no fixed category set (CHECKLIST, CUSTOM)
-       - the model's reply couldn't be parsed after one retry
+       - the model's reply couldn't be parsed
 
     The caller leaves item.category as null when None is returned; the UI
     offers manual assignment and retry.
@@ -129,7 +128,6 @@ async def categorize_item(
     if not cleaned:
         return DEFAULT_CATEGORY
 
-    model = await get_ollama_model(db)
     system_prompt = _system_prompt(effective_type, categories)
     try:
         # Short timeout — we don't want a slow Ollama to block the worker
@@ -138,7 +136,7 @@ async def categorize_item(
         parsed = await call_text_json(
             cleaned,
             system=system_prompt,
-            model=model,
+            db=db,
             temperature=0.0,
             # qwen3 otherwise uses the entire short budget for reasoning.
             think=False,
@@ -150,9 +148,9 @@ async def categorize_item(
             max_tokens=64,
             timeout=30.0,
         )
-    except OllamaError as e:
+    except AIError as e:
         logger.info(
-            "Ollama categorization failed (type=%s): %s",
+            "AI categorization failed (type=%s): %s",
             effective_type.value,
             e.message,
         )

@@ -12,7 +12,6 @@ keeps keep_alive consistent so models stay warm.
 from __future__ import annotations
 
 import base64
-import json
 import logging
 import re
 from typing import Any
@@ -23,22 +22,9 @@ from bs4 import BeautifulSoup
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.services.nutrition_lookup_service import search_for_each
-from app.services.ollama import (
-    OllamaError,
-    call_text_json,
-    call_vision,
-    call_vision_json,
-    list_installed_models,
-)
-from app.services.settings_service import (
-    get_anthropic_api_key,
-    get_anthropic_model,
-    get_llm_provider,
-    get_ollama_model,
-    get_ollama_vision_model,
-)
+from app.services.ollama import list_installed_models
+from app.services.ai_service import AIError, call_text_json, call_vision, call_vision_json
 
 logger = logging.getLogger(__name__)
 
@@ -163,7 +149,7 @@ class RecipeImportError(Exception):
         self.message = message
 
 
-def _from_ollama_error(e: OllamaError) -> RecipeImportError:
+def _from_ai_error(e: AIError) -> RecipeImportError:
     return RecipeImportError(e.status, e.message)
 
 
@@ -210,7 +196,7 @@ def _clean_text(html: str) -> str:
 
 # `_extract_json` lives in app.services.ollama now (see `extract_json`),
 # along with `call_text_json` / `call_vision_json` that handle the parse +
-# one-shot retry for free. This module just maps OllamaError into the
+# one-shot retry for free. This module just maps AIError into the
 # local RecipeImportError shape.
 
 
@@ -219,8 +205,8 @@ async def list_ollama_models() -> list[dict[str, Any]]:
     Ollama service and converts errors into the local exception type."""
     try:
         return await list_installed_models()
-    except OllamaError as e:
-        raise _from_ollama_error(e) from e
+    except AIError as e:
+        raise _from_ai_error(e) from e
 
 
 # ---------- Anthropic provider ----------
@@ -233,7 +219,7 @@ ANTHROPIC_FALLBACK_MODELS: list[dict[str, str]] = [
     {
         "id": "claude-haiku-5-5",
         "name": "Claude Haiku 5.5",
-        "description": "Schnell & günstig — für den Rezept-Importer mehr als ausreichend.",
+        "description": "Schnell & günstig — für alltägliche Aufgaben.",
     },
     {
         "id": "claude-sonnet-5-5",
@@ -256,9 +242,6 @@ _ANTHROPIC_FAMILY_HINTS = (
     ("fable", "Spitzenmodell: höchste Qualität, höchste Kosten."),
     ("mythos", "Spitzenmodell, nur für verifizierte Organisationen."),
 )
-
-_NO_ANTHROPIC_KEY = "Anthropic-API-Key fehlt — in Admin → Einstellungen hinterlegen"
-
 
 def _anthropic_model_entry(model_id: str, display_name: str | None = None) -> dict[str, str]:
     hint = next((h for family, h in _ANTHROPIC_FAMILY_HINTS if family in model_id), "")
@@ -323,47 +306,6 @@ async def build_anthropic_model_picker(
                 pass  # keep the plain "configured" entry
         models.insert(0, entry)
     return models, error
-
-
-def _anthropic_text(response: anthropic.types.Message) -> str:
-    """Text of a Messages response. Newer Claude models can decline a request
-    (`refusal`) or spend `max_tokens` on thinking — report both instead of
-    handing half a JSON document to the parser."""
-    if response.stop_reason == "refusal":
-        raise RecipeImportError(422, "Claude hat die Anfrage abgelehnt")
-    if response.stop_reason == "max_tokens":
-        raise RecipeImportError(502, "Claude-Antwort wurde abgeschnitten")
-    return "".join(b.text for b in response.content if b.type == "text")
-
-
-async def _call_anthropic(
-    text: str, model: str, api_key: str, *, system: str = SYSTEM_PROMPT
-) -> dict[str, Any]:
-    if not api_key:
-        raise RecipeImportError(503, _NO_ANTHROPIC_KEY)
-    client = anthropic.AsyncAnthropic(
-        api_key=api_key,
-        timeout=float(settings.ANTHROPIC_TIMEOUT_SECONDS),
-    )
-    # No temperature: current Claude models reject any non-default sampling
-    # value with a 400 (Haiku 5.5: only 1). max_tokens leaves room for the
-    # adaptive thinking those models run by default.
-    try:
-        response = await client.messages.create(
-            model=model,
-            max_tokens=8192,
-            system=system,
-            messages=[{"role": "user", "content": text}],
-        )
-    except anthropic.APIError as e:
-        logger.error("Anthropic error (model=%s): %s", model, e)
-        raise _anthropic_error(e, model) from e
-
-    from app.services.ollama import extract_json as _extract
-    try:
-        return _extract(_anthropic_text(response))
-    except json.JSONDecodeError as e:
-        raise RecipeImportError(500, "Rezept konnte nicht extrahiert werden") from e
 
 
 # ---------- Nutrition enrichment ----------
@@ -452,25 +394,12 @@ async def _extract_recipe_from_text(
     if not text or not text.strip():
         raise RecipeImportError(400, "Keine lesbaren Inhalte gefunden")
 
-    provider = await get_llm_provider(db)
-    if provider == "anthropic":
-        model = await get_anthropic_model(db)
-        parsed = await _call_anthropic(
-            text, model, await get_anthropic_api_key(db), system=system
-        )
-    else:
-        model = await get_ollama_model(db)
-        try:
-            parsed = await call_text_json(
-                text,
-                system=system,
-                model=model,
-                temperature=0.1,
-            )
-        except OllamaError as e:
-            raise _from_ollama_error(e) from e
-        if not isinstance(parsed, dict):
-            raise RecipeImportError(500, "Rezept konnte nicht extrahiert werden")
+    try:
+        parsed = await call_text_json(text, system=system, db=db)
+    except AIError as e:
+        raise _from_ai_error(e) from e
+    if not isinstance(parsed, dict):
+        raise RecipeImportError(500, "Rezept konnte nicht extrahiert werden")
     if source_url is not None:
         parsed["source_url"] = source_url
 
@@ -483,7 +412,7 @@ async def _extract_recipe_from_text(
     try:
         recipe = ImportedRecipe.model_validate(parsed)
     except ValidationError as e:
-        logger.error("LLM JSON failed validation (provider=%s): %s — payload: %s", provider, e, parsed)
+        logger.warning("Recipe JSON failed validation (%s errors)", e.error_count())
         raise RecipeImportError(500, "Extrahierte Daten haben unerwartetes Format") from e
     return await _enrich_ingredients_with_off(recipe)
 
@@ -643,7 +572,7 @@ async def import_recipe_from_text(
     return await _extract_recipe_from_text(raw, db, source_url=None)
 
 
-# ---------- Photo import via Ollama vision model ----------
+# ---------- Photo import via the selected provider ----------
 
 # Vision framing of the same JSON contract. Crucially tells the model it's
 # reading an IMAGE (not webpage text — the old `= SYSTEM_PROMPT` claimed the
@@ -662,13 +591,12 @@ PHOTO_SYSTEM_PROMPT = SYSTEM_PROMPT.replace(
 
 
 async def import_recipe_from_image(image_bytes: bytes, db: AsyncSession) -> ImportedRecipe:
-    """Send the uploaded image to the configured vision-capable Ollama model and
+    """Send the uploaded image to the configured vision model and
     parse the same recipe JSON shape as the URL importer. The uploaded image
     ALSO becomes the recipe's hero image — same one the user saw when
     they decided to import this — so the frontend's "Bild aus Quelle
     übernommen" treatment is uniform across all import paths."""
     b64 = base64.b64encode(image_bytes).decode("ascii")
-    vision_model = await get_ollama_vision_model(db)
     try:
         parsed = await call_vision_json(
             (
@@ -677,11 +605,11 @@ async def import_recipe_from_image(image_bytes: bytes, db: AsyncSession) -> Impo
             ),
             b64,
             system=PHOTO_SYSTEM_PROMPT,
-            model=vision_model,
+            db=db,
             temperature=0.1,
         )
-    except OllamaError as e:
-        raise _from_ollama_error(e) from e
+    except AIError as e:
+        raise _from_ai_error(e) from e
     if not isinstance(parsed, dict):
         raise RecipeImportError(500, "Rezept konnte nicht extrahiert werden")
     if isinstance(parsed.get("steps"), list):
@@ -691,7 +619,7 @@ async def import_recipe_from_image(image_bytes: bytes, db: AsyncSession) -> Impo
     try:
         recipe = ImportedRecipe.model_validate(parsed)
     except ValidationError as e:
-        logger.error("Vision JSON failed validation: %s — payload: %s", e, parsed)
+        logger.warning("Vision JSON failed validation (%s errors)", e.error_count())
         raise RecipeImportError(500, "Extrahierte Daten haben unerwartetes Format") from e
     # Attach the uploaded photo itself. Sniff the mime via Pillow so a
     # client that sent `image/jpg` (which the schema rejects) still
@@ -736,7 +664,6 @@ async def import_recipe_from_images(
     into a single structured recipe. The first photo becomes the hero image."""
     if not images:
         raise RecipeImportError(400, "Keine Bilder hochgeladen")
-    vision_model = await get_ollama_vision_model(db)
     transcripts: list[str] = []
     for idx, data in enumerate(images, start=1):
         b64 = base64.b64encode(data).decode("ascii")
@@ -745,11 +672,11 @@ async def import_recipe_from_images(
                 "Transkribiere dieses Rezept-Foto vollständig als reinen Text.",
                 b64,
                 system=_PHOTO_OCR_SYSTEM,
-                model=vision_model,
+                db=db,
                 temperature=0.1,
             )
-        except OllamaError as e:
-            raise _from_ollama_error(e) from e
+        except AIError as e:
+            raise _from_ai_error(e) from e
         text = (text or "").strip()
         if text:
             transcripts.append(f"--- Foto {idx} ---\n{text}")
@@ -808,46 +735,10 @@ async def suggest_recipes_from_ingredients(
         f"Schlage die 3 passendsten vor."
     )
 
-    provider = await get_llm_provider(db)
-    if provider == "anthropic":
-        model = await get_anthropic_model(db)
-        api_key = await get_anthropic_api_key(db)
-        if not api_key:
-            raise RecipeImportError(503, _NO_ANTHROPIC_KEY)
-        client = anthropic.AsyncAnthropic(
-            api_key=api_key,
-            timeout=float(settings.ANTHROPIC_TIMEOUT_SECONDS),
-        )
-        try:
-            response = await client.messages.create(
-                model=model,
-                max_tokens=4096,
-                system=SUGGEST_SYSTEM_PROMPT,
-                messages=[{"role": "user", "content": user_text}],
-            )
-        except anthropic.APIError as e:
-            logger.error("Anthropic error (model=%s): %s", model, e)
-            raise _anthropic_error(e, model) from e
-        raw = _anthropic_text(response)
-        # Anthropic path: parse via the same forgiving extractor we use for
-        # Ollama. No retry available here — Anthropic obeys system prompts
-        # well enough that we don't loop.
-        from app.services.ollama import extract_json as _extract
-        try:
-            parsed = _extract(raw)
-        except json.JSONDecodeError as e:
-            raise RecipeImportError(500, "Vorschläge konnten nicht extrahiert werden") from e
-    else:
-        ollama_model = await get_ollama_model(db)
-        try:
-            parsed = await call_text_json(
-                user_text,
-                system=SUGGEST_SYSTEM_PROMPT,
-                model=ollama_model,
-                temperature=0.2,
-            )
-        except OllamaError as e:
-            raise _from_ollama_error(e) from e
+    try:
+        parsed = await call_text_json(user_text, db=db, system=SUGGEST_SYSTEM_PROMPT, temperature=0.2)
+    except AIError as e:
+        raise _from_ai_error(e) from e
 
     if isinstance(parsed, dict):
         # Some models wrap the array in {"suggestions":[...]} despite the prompt

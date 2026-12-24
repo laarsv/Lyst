@@ -61,7 +61,7 @@ from app.services.import_service import (
     RecipeImportError,
     suggest_recipes_from_ingredients,
 )
-from app.services.ollama import OllamaError, call_text_json
+from app.services.ai_service import AIError, call_text_json
 from app.services.realtime_events import emit_recipe_event
 from app.services.recipe_service import copy_to_list, create_recipe
 from app.services.shopping_merge_service import consolidate, merge_to_list
@@ -268,9 +268,9 @@ async def post_ai_suggest_ingredients(
     )
     try:
         parsed = await call_text_json(
-            user_prompt, system=_AI_INGREDIENTS_SYSTEM, temperature=0.3,
+            user_prompt, db=db, system=_AI_INGREDIENTS_SYSTEM, temperature=0.3,
         )
-    except OllamaError as e:
+    except AIError as e:
         raise HTTPException(status_code=e.status, detail=e.message)
     if not isinstance(parsed, list):
         raise HTTPException(
@@ -306,9 +306,9 @@ async def post_ai_suggest_steps(
     )
     try:
         parsed = await call_text_json(
-            user_prompt, system=_AI_STEPS_SYSTEM, temperature=0.3,
+            user_prompt, db=db, system=_AI_STEPS_SYSTEM, temperature=0.3,
         )
-    except OllamaError as e:
+    except AIError as e:
         raise HTTPException(status_code=e.status, detail=e.message)
     if not isinstance(parsed, list):
         raise HTTPException(
@@ -371,9 +371,9 @@ async def post_ai_recipe_tags(
     )
     try:
         parsed = await call_text_json(
-            user_prompt, system=_AI_RECIPE_TAGS_SYSTEM, temperature=0.3,
+            user_prompt, db=db, system=_AI_RECIPE_TAGS_SYSTEM, temperature=0.3,
         )
-    except OllamaError as e:
+    except AIError as e:
         raise HTTPException(status_code=e.status, detail=e.message)
     if not isinstance(parsed, list):
         raise HTTPException(
@@ -468,9 +468,9 @@ async def post_substitutions(
 
     try:
         parsed = await call_text_json(
-            "\n".join(lines), system=_SUBSTITUTION_SYSTEM, temperature=0.3,
+            "\n".join(lines), db=db, system=_SUBSTITUTION_SYSTEM, temperature=0.3,
         )
-    except OllamaError as e:
+    except AIError as e:
         raise HTTPException(status_code=e.status, detail=e.message)
 
     # Be forgiving — skip malformed entries instead of failing the whole call.
@@ -589,9 +589,9 @@ async def post_variant(
     )
     try:
         parsed = await call_text_json(
-            user_prompt, system=_AI_VARIATION_SYSTEM, temperature=0.4,
+            user_prompt, db=db, system=_AI_VARIATION_SYSTEM, temperature=0.4,
         )
-    except OllamaError as e:
+    except AIError as e:
         raise HTTPException(status_code=e.status, detail=e.message)
 
     if isinstance(parsed, dict) and isinstance(parsed.get("steps"), list):

@@ -95,7 +95,7 @@ async def set_anthropic_api_key(db: AsyncSession, api_key: str | None) -> None:
 
 
 async def get_llm_provider(db: AsyncSession) -> LlmProvider:
-    """Returns the active LLM provider for the recipe importer."""
+    """Returns the active LLM provider for all Lyst AI features."""
     raw = await get_setting(db, KEY_LLM_PROVIDER)
     if raw in ("ollama", "anthropic"):
         return raw  # type: ignore[return-value]

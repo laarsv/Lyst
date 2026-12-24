@@ -113,9 +113,12 @@ export function AdminSettingsPage() {
 
       <section className="card p-6">
         <div className="mb-4">
-          <h2 className="font-semibold">KI für Rezept-Import</h2>
+          <h2 className="font-semibold">KI für ganz Lyst</h2>
           <p className="text-sm text-muted">
-            Wähle den Anbieter und das Modell für den URL-Importer. Änderungen wirken sofort.
+            Diese Auswahl gilt für alle Nutzer und alle KI-Funktionen, auch für automatische Kategorien,
+            Notizen, Rezepte, Fotos, Nährwerte und Pflanzen. Änderungen gelten ab der nächsten Anfrage.
+            Bei Claude werden die benötigten Inhalte an Anthropic gesendet. Dabei können Kosten entstehen.
+            Mit Ollama bleiben KI-Anfragen auf dem eigenen Server.
           </p>
         </div>
 
@@ -164,7 +167,7 @@ export function AdminSettingsPage() {
         ) : null}
       </section>
 
-      <OllamaStatusSection />
+      {data?.provider === 'ollama' && <OllamaStatusSection />}
       <TestEmailSection />
     </div>
   );
@@ -307,7 +310,7 @@ function OllamaSection({
         <div className="space-y-6">
           <ModelPicker
             heading="Text-Modell"
-            sub="Für URL-/Text-/PDF-Import und Rezept-Extraktion."
+            sub="Für alle Textaufgaben einschließlich der automatischen Kategorisierung."
             name="ollama-text-model"
             models={data.models}
             selected={data.selected}
@@ -482,8 +485,7 @@ function AnthropicSection({
       </div>
       {!data.has_api_key && (
         <div className="text-sm text-amber-700 bg-amber-50 border border-amber-100 rounded-lg p-3 mb-3">
-          <strong>Kein API-Key hinterlegt.</strong> Du kannst ein Modell auswählen, aber der Importer
-          gibt einen Fehler zurück, bis oben ein Key eingetragen ist. Die Liste unten ist dann nur
+          <strong>Kein API-Key hinterlegt.</strong> Alle KI-Funktionen benötigen einen gültigen Schlüssel, wenn Claude aktiv ist. Die Liste unten ist dann nur
           eine Auswahl der gängigen Modelle.
         </div>
       )}

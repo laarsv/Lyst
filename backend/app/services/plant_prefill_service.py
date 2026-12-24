@@ -16,10 +16,9 @@ from __future__ import annotations
 import logging
 import re
 
-from app.core.config import settings
 from app.models.plant import PlantLocation
 from app.schemas.plant import PlantPrefillResponse
-from app.services.ollama import call_text_json
+from app.services.ai_service import call_text_json
 
 logger = logging.getLogger(__name__)
 
@@ -176,21 +175,19 @@ def _coerce_str(raw, maxlen: int) -> str | None:
 
 
 async def prefill_plant(name: str) -> PlantPrefillResponse:
-    """Ask Ollama for care suggestions and return a fully-normalised,
+    """Ask the configured model for care suggestions and return a fully-normalised,
     advisory response. Never raises — failures become ok=False."""
     prompt = f"Pflanze: {name.strip()}\nGib die Pflegedaten als JSON zurück."
     try:
         data = await call_text_json(
             prompt,
             system=_SYSTEM,
-            # Empty OLLAMA_PLANT_MODEL → None → call_text falls back to the text model.
-            model=settings.OLLAMA_PLANT_MODEL or None,
             temperature=0.1,
             timeout=_PREFILL_TIMEOUT_S,
             format_schema=_PREFILL_SCHEMA,
             think=False,  # silence qwen3 reasoning for this call only
         )
-    except Exception as e:  # noqa: BLE001 — OllamaError, timeouts, anything: stay graceful
+    except Exception as e:  # noqa: BLE001 — AIError, timeouts, anything: stay graceful
         logger.info("Plant prefill failed for %r: %s", name, e)
         return PlantPrefillResponse(ok=False, note=_FALLBACK_NOTE)
 

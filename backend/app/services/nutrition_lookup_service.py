@@ -1,4 +1,4 @@
-"""Nutrition lookup — USDA FoodData Central + Open Food Facts + Ollama.
+"""Nutrition lookup — USDA FoodData Central + Open Food Facts + AI.
 
 Three entry points:
 
@@ -19,7 +19,7 @@ Three entry points:
     per name with `source` flagged.
 
   estimate_with_ollama(name, hint=None)
-    Local Ollama estimate — unchanged from v1.3.
+    AI estimate — unchanged from v1.3.
 
 OFF migration (v1.4.2)
   The legacy /cgi/search.pl endpoint is being decommissioned (global
@@ -55,7 +55,7 @@ from app.schemas.recipe import (
     NutritionSearchHit,
     NutritionValues,
 )
-from app.services.ollama import OllamaError, call_text_json
+from app.services.ai_service import AIError, call_text_json
 
 logger = logging.getLogger(__name__)
 
@@ -517,7 +517,7 @@ async def _fetch_usda(query: str) -> tuple[list[NutritionSearchHit], bool]:
 
 
 # ---------------------------------------------------------------------------
-# Optional Ollama translation fallback (unchanged from v1.4.0)
+# Optional AI translation fallback (unchanged from v1.4.0)
 # ---------------------------------------------------------------------------
 
 _TRANSLATE_SYSTEM = (
@@ -530,15 +530,15 @@ _TRANSLATE_SYSTEM = (
 )
 
 
-async def _translate_via_ollama(german_term: str) -> str | None:
+async def _translate_via_ai(german_term: str) -> str | None:
     try:
         raw = await call_text_json(
             f"Zutat: {german_term}",
             system=_TRANSLATE_SYSTEM,
             temperature=0.0,
         )
-    except OllamaError as e:
-        logger.debug("Ollama translation failed for %r: %s", german_term, e)
+    except AIError as e:
+        logger.debug("AI translation failed for %r: %s", german_term, e)
         return None
     if not isinstance(raw, dict):
         return None
@@ -591,7 +591,7 @@ async def search_combined(
             and not error
             and settings.NUTRITION_TRANSLATE_FALLBACK
         ):
-            translated = await _translate_via_ollama(query)
+            translated = await _translate_via_ai(query)
             if translated and translated.lower() != english.lower():
                 hits, error = await _fetch_usda(translated)
         return hits, error
@@ -693,7 +693,7 @@ async def search_for_each(
                 and not mapped
                 and settings.NUTRITION_TRANSLATE_FALLBACK
             ):
-                translated = await _translate_via_ollama(q)
+                translated = await _translate_via_ai(q)
                 if translated and translated.lower() != english.lower():
                     hits, _ = await _fetch_usda(translated)
             if not hits:
@@ -748,7 +748,7 @@ async def search_off(query: str) -> tuple[list[NutritionSearchHit], bool]:
 
 
 # ---------------------------------------------------------------------------
-# Ollama estimate fallback — unchanged from v1.3
+# AI estimate fallback — unchanged from v1.3
 # ---------------------------------------------------------------------------
 
 _ESTIMATE_SYSTEM = """Du bist eine Nährwert-Datenbank. Der Nutzer nennt eine Zutat. Schätze plausibel die Nährwerte pro 100 g.
@@ -782,8 +782,8 @@ async def estimate_with_ollama(
 
     try:
         raw = await call_text_json(prompt, system=_ESTIMATE_SYSTEM, temperature=0.2)
-    except OllamaError as e:
-        logger.warning("Ollama nutrition estimate failed: %s", e.message)
+    except AIError as e:
+        logger.warning("AI nutrition estimate failed: %s", e.message)
         return NutritionEstimateResponse(
             nutrition=NutritionValues(),
             note="KI-Schätzung gerade nicht erreichbar.",

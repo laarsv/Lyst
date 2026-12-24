@@ -18,6 +18,8 @@ from app.routers import (
     recipes, recipes_ai, recipes_import, recipes_nutrition, recipes_share,
     reminders, search, share, snapshots, tags, tasks, ws,
 )
+from app.core.database import AsyncSessionLocal
+from app.services.settings_service import get_llm_provider, get_ollama_model
 from app.services.ollama import prewarm_text
 from app.services.scheduler import start_scheduler, stop_scheduler
 
@@ -36,7 +38,11 @@ async def lifespan(app: FastAPI):
     # is instant. Wrapped in try because Ollama may be down during startup —
     # the service must still come up so the rest of the API works.
     try:
-        await prewarm_text()
+        async with AsyncSessionLocal() as db:
+            local = await get_llm_provider(db) == "ollama"
+            model = await get_ollama_model(db) if local else None
+        if local:
+            await prewarm_text(model)
     except Exception as e:  # noqa: BLE001 — never fail startup because of warmup
         logger.warning("Ollama pre-warm errored: %s", e)
     try:
