@@ -7,6 +7,19 @@ Alle nennenswerten Änderungen pro Release. Datumsangaben sind ISO 8601.
 ### Sicherheit
 
 - Anmelde-Tokens aus WebSocket-Adressen erscheinen in den Logs von Backend und nginx nur noch als `token=***`. Der USDA-Schlüssel geht als Header statt in der URL raus und landet damit nicht mehr im Log.
+- Der Rezept-Import ruft nur noch öffentliche Adressen über Port 80 und 443 ab, auch nach Weiterleitungen. Router, andere Container und der eigene Server sind tabu, zu große Antworten werden abgebrochen.
+- Veraltete Pakete mit bekannten Lücken aktualisiert (u. a. FastAPI, Starlette, python-multipart, pypdf, bleach, React Router, nginx 1.30). PyJWT ersetzt python-jose, bestehende Anmeldungen bleiben gültig.
+- Wer aus einer Liste entfernt, gesperrt oder gelöscht wird oder „Auf allen anderen Geräten abmelden“ nutzt, verliert auch offene Live-Verbindungen sofort.
+- Eine neue E-Mail-Adresse gilt erst nach einem Code, der dorthin geschickt wird. Die alte Adresse bekommt einen Hinweis. `PATCH /api/me` ändert nur noch den Namen.
+- Einladungslinks funktionieren nur einmal.
+- Namen, Titel und Nachrichten erscheinen in Mails immer als Text, nie als HTML. Rezeptquellen müssen mit `http://` oder `https://` beginnen.
+- Beim Abmelden löscht Lyst die auf dem Gerät gespeicherten Listen, Notizen, Rezepte und Bilder.
+- nginx sendet Content-Security-Policy und weitere Sicherheits-Header. Neu: `LYST_LISTEN` bindet den Port an eine Adresse, z. B. `127.0.0.1:8091`.
+- Aufrufe-Limits zählen die echte Client-Adresse (`TRUSTED_PROXY_HOPS`). Aufrufe mit falschem Integrationsschlüssel verbrauchen das Limit nicht mehr.
+
+### Behoben
+
+- Mails und Glocke bei Aufgaben-Zuweisungen und Erwähnungen in Notizen funktionieren wieder.
 
 ### Rezepte
 

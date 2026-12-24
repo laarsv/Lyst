@@ -13,12 +13,14 @@ import { toast } from '@/components/Toast';
 import { getApiError } from '@/api/client';
 import { PicnicMappingsSection } from '@/components/PicnicMappingsSection';
 import { SignInSection } from '@/components/SignInSection';
+import { CodeStep } from '@/components/CodeStep';
 
 export function SettingsPage() {
   const fid = useId();
   const { name: storeName, email: storeEmail, setProfile } = useAuthStore();
   const [name, setName] = useState(storeName ?? '');
   const [email, setEmail] = useState(storeEmail ?? '');
+  const [newEmail, setNewEmail] = useState<{ email: string; codeId: string } | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -33,13 +35,20 @@ export function SettingsPage() {
     })();
   }, []);
 
+  const sendCode = async (address: string) => {
+    const r = await MeApi.requestEmail(address);
+    setNewEmail({ email: address, codeId: r.code_id });
+  };
+
   const saveProfile = async (e: FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
-      const u = await MeApi.update({ name, email });
+      const u = await MeApi.update({ name });
       setProfile({ name: u.name, email: u.email });
-      toast.success('Profil aktualisiert');
+      const wanted = email.trim().toLowerCase();
+      if (wanted !== u.email) await sendCode(wanted);
+      else toast.success('Profil aktualisiert');
     } catch (err) {
       toast.error(getApiError(err));
     } finally {
@@ -50,6 +59,23 @@ export function SettingsPage() {
   return (
     <div className="max-w-xl space-y-6">
       <h1 className="text-2xl font-semibold">Konto</h1>
+      {newEmail ? (
+        <section className="card p-6">
+          <CodeStep
+            email={newEmail.email}
+            verify={(code) => MeApi.confirmEmail(newEmail.codeId, code)}
+            resend={() => sendCode(newEmail.email)}
+            onBack={() => setNewEmail(null)}
+            onDone={(u) => {
+              setProfile({ name: u.name, email: u.email });
+              setEmail(u.email);
+              setNewEmail(null);
+              toast.success('Adresse geändert');
+            }}
+            doneText="Bestätigt"
+          />
+        </section>
+      ) : (
       <form onSubmit={saveProfile} className="card p-6 space-y-4">
         <h2 className="font-semibold">Profil</h2>
         <div>
@@ -59,12 +85,13 @@ export function SettingsPage() {
         <div>
           <label className="label" htmlFor={`${fid}-e-mail`}>E-Mail</label>
           <input id={`${fid}-e-mail`} type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <p className="text-xs text-muted mt-1">An diese Adresse geht dein Anmelde-Code. Prüf sie genau, bevor du sie änderst.</p>
+          <p className="text-xs text-muted mt-1">An diese Adresse geht dein Anmelde-Code. Eine neue Adresse bestätigst du mit einem Code, der dorthin geschickt wird.</p>
         </div>
         <div className="flex justify-end">
           <button type="submit" className="btn-primary" disabled={loading}>Speichern</button>
         </div>
       </form>
+      )}
       <SignInSection />
       <StartPageSection />
       <NavigationSection />

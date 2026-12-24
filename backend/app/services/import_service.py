@@ -22,6 +22,7 @@ from bs4 import BeautifulSoup
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.safe_fetch import fetch_public
 from app.services.nutrition_lookup_service import search_for_each
 from app.services.ollama import list_installed_models
 from app.services.ai_service import AIError, call_text_json, call_vision, call_vision_json
@@ -32,6 +33,7 @@ logger = logging.getLogger(__name__)
 # Free-text input gets a higher ceiling (the user already cleaned it).
 MAX_TEXT_CHARS = 4000
 MAX_FREETEXT_CHARS = 10_000
+MAX_HTML_BYTES = 10 * 1024 * 1024
 USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -155,14 +157,12 @@ def _from_ai_error(e: AIError) -> RecipeImportError:
 
 async def _fetch_html(url: str) -> str:
     try:
-        async with httpx.AsyncClient(
-            timeout=15.0,
-            follow_redirects=True,
+        body, r = await fetch_public(
+            url,
+            max_bytes=MAX_HTML_BYTES,
             headers={"User-Agent": USER_AGENT, "Accept-Language": "de,en;q=0.8"},
-        ) as client:
-            r = await client.get(url)
-            r.raise_for_status()
-            return r.text
+        )
+        return body.decode(r.encoding or "utf-8", errors="replace")
     except (httpx.HTTPError, httpx.InvalidURL) as e:
         logger.warning("URL fetch failed: %s — %s", url, e)
         raise RecipeImportError(400, "URL konnte nicht geladen werden") from e

@@ -34,7 +34,7 @@ Variables are grouped the same way as in `.env.example`: **Database**,
 | `REFRESH_TOKEN_EXPIRE_DAYS` | no | `7` | Lifetime of the httpOnly refresh-cookie. Sliding window — extended on every refresh. |
 | `INITIAL_ADMIN_EMAIL` | no | `admin@lyst.local` | Email of the seed admin user. Created only if the database has no users. The admin signs in with a code sent to this address — see [LOGIN.md](LOGIN.md). |
 | `INITIAL_ADMIN_NAME` | no | `Admin` | Display name of the seed admin user. |
-| `TRUSTED_PROXY_HOPS` | no | `1` | Reverse proxies that append to `X-Forwarded-For`, counting Lyst's own nginx. `1` = port 8091 reached directly, `2` = one more proxy in front (NPM, Caddy, Traefik). Used for the per-IP limit of sign-in codes. |
+| `TRUSTED_PROXY_HOPS` | no | `1` | Reverse proxies that append to `X-Forwarded-For`, counting Lyst's own nginx. `1` = port 8091 reached directly, `2` = one more proxy in front (NPM, Caddy, Traefik). Used for all per-IP limits. |
 
 ---
 
@@ -42,6 +42,7 @@ Variables are grouped the same way as in `.env.example`: **Database**,
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
+| `LYST_LISTEN` | no | `8091` | Host port, optionally with an address. `127.0.0.1:8091` when the reverse proxy runs on the same machine: otherwise everyone in the LAN can go around it over plain HTTP and forge `X-Forwarded-For`. |
 | `FRONTEND_URL` | no | `http://localhost:8091` | Public URL the browser uses. Used in invite emails and the QR-code share link, and as the passkey domain (changing the domain later makes every passkey unusable) — must match what users actually see. |
 | `BACKEND_CORS_ORIGINS` | no | `http://localhost:8091,http://localhost:5173` | Comma-separated list of origins the API accepts. **Must include** `FRONTEND_URL`. No trailing slashes. |
 

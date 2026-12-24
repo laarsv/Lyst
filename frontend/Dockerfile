@@ -22,7 +22,7 @@ RUN npm run build
 # ---- Stage 2: runtime --------------------------------------------------------
 # nginx-unprivileged runs as UID 101 and listens on :8080 by default — no
 # CAP_NET_BIND_SERVICE needed and no startup chowning.
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.30-alpine AS runtime
 
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf

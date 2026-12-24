@@ -2,7 +2,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
-from jose import JWTError, jwt
+import jwt
 from passlib.context import CryptContext
 
 from app.core.config import settings
@@ -74,7 +74,7 @@ def create_invite_token(email: str) -> str:
 def decode_token(token: str, expected_type: str | None = None) -> dict[str, Any]:
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-    except JWTError as e:
+    except jwt.InvalidTokenError as e:
         raise ValueError(f"Invalid token: {e}") from e
     if expected_type and payload.get("type") != expected_type:
         raise ValueError(f"Wrong token type: expected {expected_type}, got {payload.get('type')}")

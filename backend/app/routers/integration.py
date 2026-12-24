@@ -55,16 +55,6 @@ _calls: deque[float] = deque()
 def _require_integration_key(
     x_api_key: str | None = Header(default=None, alias="X-API-Key"),
 ) -> None:
-    # Rate-limit first so a flood of bad-key attempts is also throttled.
-    now = time.monotonic()
-    while _calls and now - _calls[0] > _RATE_WINDOW_S:
-        _calls.popleft()
-    if len(_calls) >= _RATE_MAX:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Rate limit exceeded"
-        )
-    _calls.append(now)
-
     configured = settings.INTEGRATION_API_KEY
     if not configured:
         raise HTTPException(
@@ -75,6 +65,17 @@ def _require_integration_key(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or missing X-API-Key"
         )
+
+    # Count only calls with the right key: otherwise anyone could use up the shared window
+    # and block the real caller.
+    now = time.monotonic()
+    while _calls and now - _calls[0] > _RATE_WINDOW_S:
+        _calls.popleft()
+    if len(_calls) >= _RATE_MAX:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Rate limit exceeded"
+        )
+    _calls.append(now)
 
 
 async def _resolve_owner(db: AsyncSession) -> User:

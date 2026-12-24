@@ -13,10 +13,10 @@ import pathlib
 import uuid
 from dataclasses import dataclass
 
-import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.safe_fetch import fetch_public
 from app.models.recipe import Recipe
 from app.services.picnic_parser import parse_picnic_eml
 from app.services.recipe_service import create_recipe
@@ -49,19 +49,14 @@ async def _download_image(url: str) -> tuple[bytes, str] | None:
     """Best-effort download; returns (bytes, ext) or None. Validates
     content-type + 10 MB cap, like the existing extracted-image pipeline."""
     try:
-        async with httpx.AsyncClient(
-            timeout=15.0, follow_redirects=True, headers={"User-Agent": _UA}
-        ) as client:
-            r = await client.get(url)
-            r.raise_for_status()
+        data, r = await fetch_public(url, max_bytes=_MAX_IMG_BYTES, headers={"User-Agent": _UA})
     except Exception as e:
         logger.warning("Picnic image download failed: %s — %s", url, e)
         return None
     ct = (r.headers.get("content-type") or "").split(";")[0].strip().lower()
     ext = _IMG_EXT.get(ct)
-    data = r.content
-    if not ext or not data or len(data) > _MAX_IMG_BYTES:
-        logger.warning("Picnic image rejected (ct=%s, %d bytes): %s", ct, len(data or b""), url)
+    if not ext or not data:
+        logger.warning("Picnic image rejected (ct=%s, %d bytes): %s", ct, len(data), url)
         return None
     return data, ext
 

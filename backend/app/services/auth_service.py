@@ -8,6 +8,8 @@ from app.email.sender import send_email
 from app.email.templates import welcome_email
 from app.models.base import utcnow
 from app.models.user import User
+from app.services.user_ws_manager import user_manager
+from app.services.ws_manager import manager
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +30,13 @@ def end_sessions(user: User) -> None:
     user.sessions_valid_after = utcnow()
 
 
+def close_connections(user_id: int) -> None:
+    """Live connections check access only when they open, so cut them once the end of the
+    session is committed. A device that is still allowed simply reconnects."""
+    user_manager.close_user(user_id)
+    manager.close_user(user_id)
+
+
 async def mark_signed_in(db: AsyncSession, user: User) -> None:
     user.last_login = utcnow()
     await db.commit()
@@ -41,10 +50,10 @@ async def accept_invite(db: AsyncSession, email: str, name: str) -> User:
     user = result.scalar_one_or_none()
     if not user:
         raise ValueError("Invite invalid")
-    if not user.is_active and user.email_verified:
-        # Already accepted once and later deactivated by an admin: the old invite link must
-        # not switch the account back on.
-        raise ValueError("Invite invalid")
+    if user.email_verified:
+        # Works once: accepted already (perhaps deactivated since), so an old link neither signs
+        # anyone in nor switches the account back on.
+        raise ValueError("Diese Einladung wurde schon benutzt. Melde dich mit deiner E-Mail-Adresse an.")
     user.name = name
     user.email_verified = True
     user.is_active = True

@@ -12,6 +12,9 @@ import { PasskeyPrompt } from '@/components/PasskeyPrompt';
 import { splitNav, useNavPrefs } from '@/store/navPrefs';
 import { useOverviewRouteRefresh } from '@/hooks/useOverviewQuery';
 import { useUserWebSocket } from '@/hooks/useUserWebSocket';
+import { useConfirm } from '@/components/Dialogs';
+import { clearCachedData } from '@/lib/localData';
+import { discardAll, listQueue } from '@/offline/syncQueue';
 import clsx from 'clsx';
 
 // The content destinations live in store/navPrefs (NAV_ITEMS) — the user
@@ -28,6 +31,7 @@ const ADMIN_LINKS: readonly (readonly [string, string])[] = [
 export function AppShell() {
   const { name, role, clear } = useAuthStore();
   const nav = useNavigate();
+  const confirmDialog = useConfirm();
   const loc = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -67,11 +71,23 @@ export function AppShell() {
   }, [searchOpen]);
 
   const onLogout = async () => {
+    const unsent = (await listQueue().catch(() => [])).length;
+    if (
+      unsent > 0 &&
+      !(await confirmDialog({
+        title: 'Trotzdem abmelden?',
+        message: `${unsent === 1 ? 'Eine Änderung ist' : `${unsent} Änderungen sind`} noch nicht übertragen. Beim Abmelden ${unsent === 1 ? 'geht sie' : 'gehen sie'} verloren.`,
+        confirmLabel: 'Abmelden',
+        variant: 'danger',
+      }))
+    )
+      return;
     try {
       await AuthApi.logout();
     } finally {
       clear();
       nav('/login');
+      await Promise.allSettled([clearCachedData(), discardAll()]);
     }
   };
 

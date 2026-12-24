@@ -36,6 +36,8 @@ from urllib.parse import urljoin
 import httpx
 from bs4 import BeautifulSoup
 
+from app.core.safe_fetch import fetch_public
+
 logger = logging.getLogger(__name__)
 
 # Same 10 MB cap the manual upload uses. Recipe hero images at sane
@@ -99,9 +101,9 @@ async def _download_image(url: str) -> tuple[bytes, str] | None:
     """Fetch an http(s) URL, enforce the size cap, sniff the mime.
     Returns (bytes, mime) on success or None on any failure."""
     try:
-        async with httpx.AsyncClient(
-            timeout=15.0,
-            follow_redirects=True,
+        data, r = await fetch_public(
+            url,
+            max_bytes=MAX_IMAGE_BYTES,
             headers={
                 # Some CDNs reject anonymous fetches; spoof a real UA.
                 "User-Agent": (
@@ -111,23 +113,16 @@ async def _download_image(url: str) -> tuple[bytes, str] | None:
                 ),
                 "Accept": "image/*",
             },
-        ) as client:
-            r = await client.get(url)
-            if r.status_code >= 400:
-                logger.debug("Image fetch %s failed: %d", url, r.status_code)
-                return None
-            if len(r.content) > MAX_IMAGE_BYTES:
-                logger.debug("Image fetch %s too large: %d", url, len(r.content))
-                return None
-            mime = _content_type_to_mime(r.headers.get("content-type"))
-            # Trust the byte-sniff over the header — CDNs frequently
-            # serve `Content-Type: application/octet-stream` for hot-
-            # linked images.
-            sniffed = _looks_like_image(r.content)
-            if not sniffed:
-                return None
-            return r.content, sniffed or mime or "image/jpeg"
-    except httpx.HTTPError as e:
+        )
+        mime = _content_type_to_mime(r.headers.get("content-type"))
+        # Trust the byte-sniff over the header — CDNs frequently
+        # serve `Content-Type: application/octet-stream` for hot-
+        # linked images.
+        sniffed = _looks_like_image(data)
+        if not sniffed:
+            return None
+        return data, sniffed or mime or "image/jpeg"
+    except (httpx.HTTPError, httpx.InvalidURL) as e:
         logger.debug("Image fetch %s errored: %s", url, e)
         return None
 

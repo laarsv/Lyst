@@ -666,7 +666,7 @@ export function RecipeEditPage() {
           </div>
           <div>
             <label className="label" htmlFor={`${fid}-quelle-url`}>Quelle (URL)</label>
-            <input id={`${fid}-quelle-url`} className="input" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://…" />
+            <input id={`${fid}-quelle-url`} type="url" pattern="[Hh][Tt][Tt][Pp][Ss]?://.+" title="Muss mit https:// oder http:// beginnen" className="input" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://…" />
           </div>
         </div>
         <div>

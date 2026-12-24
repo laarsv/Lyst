@@ -64,7 +64,7 @@ async def list_ws(
     # 3. Register and pump. Browser clients don't send messages — we just
     #    block on receive_text() to detect disconnects, and the broadcast
     #    side does the actual work.
-    await manager.connect(list_id, websocket, client_id)
+    await manager.connect(list_id, websocket, client_id, user_id)
     try:
         while True:
             await websocket.receive_text()

@@ -93,7 +93,8 @@ registerRoute(
 );
 
 registerRoute(
-  ({ request }) => request.destination === 'image',
+  // Own images only: the CSP allows the worker no requests to other servers.
+  ({ request, sameOrigin }) => sameOrigin && request.destination === 'image',
   new CacheFirst({
     cacheName: 'lyst-images',
     plugins: [new ExpirationPlugin({ maxEntries: 100, maxAgeSeconds: 30 * 24 * 3600 })],

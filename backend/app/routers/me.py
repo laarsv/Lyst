@@ -1,17 +1,23 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, select, union_all
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.core.responses import ok
+from app.email.sender import send_email
+from app.email.templates import email_changed_email
 from app.models.collaborator import ListCollaborator
 from app.models.list import List as ListModel
 from app.models.note import Note, NoteShare
 from app.models.recipe import Recipe, RecipeBookShare, RecipeShare
 from app.models.user import User
+from app.routers.auth import WRONG_CODE, CodeVerify, issue_code, mail_code
 from app.schemas.share import ShareSuggestion
 from app.schemas.user import UserOut, UserSelfUpdate
+from app.services import login_code_service as codes
 
 router = APIRouter(prefix="/me", tags=["me"])
 
@@ -102,8 +108,50 @@ async def patch_me(
 ):
     if payload.name is not None:
         user.name = payload.name
-    if payload.email is not None:
-        user.email = payload.email.lower()
     await db.commit()
     await db.refresh(user)
+    return ok(UserOut.model_validate(user).model_dump(mode="json"))
+
+
+class EmailChangeRequest(BaseModel):
+    email: str = Field(max_length=300)
+
+
+@router.post("/email/request")
+async def request_email_change(
+    request: Request,
+    payload: EmailChangeRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Sends a code to the new address; nothing changes until it comes back."""
+    email = codes.clean_email(payload.email)
+    if email is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Bitte eine gültige E-Mail-Adresse angeben.")
+    code_id, code = await issue_code(db, request, email)
+    await mail_code(db, email, code_id, code, "Gib ihn in lyst unter Konto ein, um diese Adresse zu bestätigen.")
+    return ok({"code_id": code_id})
+
+
+@router.post("/email")
+async def confirm_email_change(
+    payload: CodeVerify,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    old, name = user.email, user.name
+    email = await codes.redeem(db, payload.code_id, payload.code)
+    if email is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, WRONG_CODE)
+    user.email = email
+    user.email_verified = True
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Diese Adresse gehört schon zu einem anderen Konto.")
+    await db.refresh(user)
+    if email != old:
+        # Whoever only had access to an open session must not be able to do this unnoticed.
+        await send_email(old, *email_changed_email(name, email))
     return ok(UserOut.model_validate(user).model_dump(mode="json"))

@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
-from app.core.limiter import limiter
+from app.core.limiter import client_ip, limiter
 from app.core.responses import ok
 from app.core.security import (
     create_access_token,
@@ -31,6 +31,7 @@ from app.schemas.registration import RegisterRequest
 from app.services import login_code_service as codes
 from app.services.auth_service import (
     accept_invite,
+    close_connections,
     end_sessions,
     get_active_user_by_email,
     mark_signed_in,
@@ -73,18 +74,6 @@ async def start_session(db: AsyncSession, response: Response, user: User) -> dic
     ).model_dump()
 
 
-def client_ip(request: Request) -> str:
-    """The caller's address. Each trusted proxy appends what it saw to X-Forwarded-For, so the
-    entry TRUSTED_PROXY_HOPS from the end is the client; anything further left can be forged."""
-    hops = [h.strip() for h in request.headers.get("x-forwarded-for", "").split(",") if h.strip()]
-    n = max(settings.TRUSTED_PROXY_HOPS, 1)
-    if len(hops) >= n:
-        return hops[-n]
-    if hops:
-        return hops[0]
-    return request.client.host if request.client else ""
-
-
 @router.get("/methods")
 async def methods():
     """What the sign-in page offers. `mail` false = this server sends no mail; codes are then
@@ -113,36 +102,46 @@ async def _may_get_code(db: AsyncSession, email: str, registration_token: str | 
     return taken.first() is None and await is_link_usable(db, registration_token)
 
 
+async def issue_code(db: AsyncSession, request: Request, email: str) -> tuple[str, str]:
+    try:
+        return await codes.issue(db, email, client_ip(request))
+    except codes.TooManyCodes:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Zu viele Codes angefordert. Bitte später noch einmal versuchen oder mit Passkey anmelden.",
+        )
+
+
+async def mail_code(
+    db: AsyncSession, email: str, code_id: str, code: str, hint: str = "Gib ihn auf der Anmeldeseite ein."
+) -> None:
+    if not mail_enabled():
+        # Never the code in the log. The operator fetches it with the script.
+        logger.warning(
+            "Mail is off — sign-in code for %s: run `python -m scripts.login_code <address>`",
+            codes.mask_email(email),
+        )
+        return
+    subject, html, text = login_code_email(code, int(codes.VALID_FOR.total_seconds() // 60), hint)
+    if not await send_email(email, subject, html, text):
+        await codes.discard(db, code_id)
+        logger.error("Sign-in code to %s was NOT sent", codes.mask_email(email))
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            "Die Mail konnte nicht gesendet werden. Bitte später noch einmal versuchen "
+            "oder mit Passkey anmelden.",
+        )
+
+
 @router.post("/code/request")
 async def code_request(request: Request, payload: CodeRequest, db: AsyncSession = Depends(get_db)):
     """Same answer whether the address may sign in or not — only the mail stays away."""
     email = codes.clean_email(payload.email)
     if email is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Bitte eine gültige E-Mail-Adresse angeben.")
-    try:
-        code_id, code = await codes.issue(db, email, client_ip(request))
-    except codes.TooManyCodes:
-        raise HTTPException(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            "Zu viele Codes angefordert. Bitte später noch einmal versuchen oder mit Passkey anmelden.",
-        )
+    code_id, code = await issue_code(db, request, email)
     if await _may_get_code(db, email, payload.registration_token):
-        if not mail_enabled():
-            # Never the code in the log. The operator fetches it with the script.
-            logger.warning(
-                "Mail is off — sign-in code for %s: run `python -m scripts.login_code <address>`",
-                codes.mask_email(email),
-            )
-        else:
-            subject, html, text = login_code_email(code, int(codes.VALID_FOR.total_seconds() // 60))
-            if not await send_email(email, subject, html, text):
-                await codes.discard(db, code_id)
-                logger.error("Sign-in code to %s was NOT sent", codes.mask_email(email))
-                raise HTTPException(
-                    status.HTTP_502_BAD_GATEWAY,
-                    "Die Mail konnte nicht gesendet werden. Bitte später noch einmal versuchen "
-                    "oder mit Passkey anmelden.",
-                )
+        await mail_code(db, email, code_id, code)
     return ok({"code_id": code_id, "valid_seconds": int(codes.VALID_FOR.total_seconds())})
 
 
@@ -204,6 +203,7 @@ async def logout_others(
     this device in again with fresh ones."""
     end_sessions(user)
     await db.commit()
+    close_connections(user.id)
     return ok(await start_session(db, response, user))
 
 

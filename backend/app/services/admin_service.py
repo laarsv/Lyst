@@ -9,7 +9,7 @@ from app.email.sender import mail_enabled, send_email
 from app.email.templates import invite_email
 from app.models.list import List as ListModel
 from app.models.user import User, UserRole
-from app.services.auth_service import end_sessions
+from app.services.auth_service import close_connections, end_sessions
 
 logger = logging.getLogger(__name__)
 
@@ -128,6 +128,8 @@ async def update_user(
         user.role = role
     await db.commit()
     await db.refresh(user)
+    if not user.is_active:
+        close_connections(user.id)
     return user
 
 
@@ -138,3 +140,4 @@ async def delete_user(db: AsyncSession, user_id: int) -> None:
         raise ValueError("User not found")
     await db.delete(user)
     await db.commit()
+    close_connections(user_id)

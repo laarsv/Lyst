@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.models.collaborator import CollaboratorPermission, ListCollaborator
 from app.models.list import List as ListModel
 from app.models.user import User
+from app.services.ws_manager import manager as ws_manager
 
 
 def _qr_base64(url: str) -> str:
@@ -103,3 +104,4 @@ async def remove_collaborator(db: AsyncSession, list_id: int, user_id: int) -> N
         .values(assignee_id=None)
     )
     await db.commit()
+    ws_manager.close_user(user_id, list_id)

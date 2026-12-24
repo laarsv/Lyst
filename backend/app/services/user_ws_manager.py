@@ -26,6 +26,8 @@ from typing import Any
 
 from fastapi import WebSocket
 
+from app.services.ws_manager import close_in_background
+
 logger = logging.getLogger(__name__)
 
 
@@ -53,6 +55,11 @@ class UserConnectionManager:
         peers.pop(websocket, None)
         if not peers:
             self._conns.pop(user_id, None)
+
+    def close_user(self, user_id: int) -> None:
+        for ws in list(self._conns.get(user_id, {})):
+            self.disconnect(user_id, ws)
+            close_in_background(ws)
 
     async def broadcast_to_users(
         self,

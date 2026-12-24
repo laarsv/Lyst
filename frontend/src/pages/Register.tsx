@@ -79,7 +79,7 @@ export function RegisterPage() {
               forgetCode();
               setPending(null);
             }}
-            onSignedIn={(r) => {
+            onDone={(r) => {
               setAuth({ accessToken: r.access_token, userId: r.user_id, email: r.email, name: r.name, role: r.role });
               markPasskeyPrompt();
               nav('/', { replace: true });

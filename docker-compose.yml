@@ -125,9 +125,10 @@ services:
     ports:
       # Host port 8091 → nginx-unprivileged on 8080 inside the container.
       # Bind to all interfaces so a remote reverse proxy (NPM/Caddy/Traefik
-      # on another host) can reach it. Switch to "127.0.0.1:8091:8080" if
-      # your reverse proxy lives on the same machine.
-      - "8091:8080"
+      # on another host) can reach it. If your reverse proxy lives on the same
+      # machine, set LYST_LISTEN=127.0.0.1:8091 in .env: otherwise everyone in
+      # the LAN can go around it, over plain HTTP.
+      - "${LYST_LISTEN:-8091}:8080"
 
 volumes:
   lyst-db-data:

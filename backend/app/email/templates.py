@@ -1,4 +1,8 @@
-"""HTML email templates. Plain string formatting; trivially extendable."""
+"""HTML email templates. Plain string formatting; trivially extendable.
+
+Everything that comes from a user (names, titles, messages, addresses) goes through escape()
+in the HTML part. Subjects are plain text and stay unescaped."""
+from html import escape
 
 # Brand tokens kept in sync with the frontend tailwind config (royal blue).
 _BRAND = "#2947c9"
@@ -38,7 +42,7 @@ Diese E-Mail wurde automatisch von lyst gesendet.
 def _btn(url: str, label: str) -> str:
     return (
         f'<p style="margin:24px 0;">'
-        f'<a href="{url}" style="display:inline-block;background:{_BRAND};color:#ffffff;'
+        f'<a href="{escape(url)}" style="display:inline-block;background:{_BRAND};color:#ffffff;'
         f'text-decoration:none;padding:10px 20px;border-radius:8px;font-weight:500;">'
         f"{label}</a></p>"
     )
@@ -46,7 +50,7 @@ def _btn(url: str, label: str) -> str:
 
 def invite_email(name: str, invite_url: str) -> tuple[str, str]:
     body = (
-        f"<p>Hallo {name},</p>"
+        f"<p>Hallo {escape(name)},</p>"
         f"<p>du wurdest zu <strong>lyst</strong> eingeladen — der App für deine Listen, "
         f"Rezepte und Notizen.</p>"
         f"<p>Klicke auf den Button, um dein Konto einzurichten:</p>"
@@ -56,7 +60,9 @@ def invite_email(name: str, invite_url: str) -> tuple[str, str]:
     return "Du wurdest zu lyst eingeladen", _BASE.format(title="lyst Einladung", body=body)
 
 
-def login_code_email(code: str, minutes: int) -> tuple[str, str, str]:
+def login_code_email(
+    code: str, minutes: int, hint: str = "Gib ihn auf der Anmeldeseite ein."
+) -> tuple[str, str, str]:
     """(subject, html, text) for the sign-in code. Own layout instead of _BASE: a card with the
     code large, light and dark, no images (many mail apps don't load them), and the code in the
     preview line so it can be read from the notification. Tables and inline styles because
@@ -94,7 +100,7 @@ def login_code_email(code: str, minutes: int) -> tuple[str, str, str]:
   <tr><td align="center" style="padding:36px 28px 32px;">
     <div class="marke" style="font-size:28px;line-height:32px;font-weight:500;color:{_BRAND};letter-spacing:-0.5px;">lyst</div>
     <h1 class="titel" style="margin:20px 0 6px;color:{_INK};font-size:22px;line-height:28px;font-weight:600;">Dein Code für lyst</h1>
-    <p class="text" style="margin:0 0 24px;color:#6b6b67;font-size:15px;line-height:22px;">Gib ihn auf der Anmeldeseite ein.</p>
+    <p class="text" style="margin:0 0 24px;color:#6b6b67;font-size:15px;line-height:22px;">{hint}</p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
       <td align="center" class="code" style="padding:18px 8px 18px 16px;background:#ebeffc;border:1px solid #d5ddf8;border-radius:12px;color:#223aa8;font-family:{mono};font-size:36px;line-height:44px;font-weight:700;letter-spacing:8px;">{code}</td>
     </tr></table>
@@ -110,15 +116,26 @@ def login_code_email(code: str, minutes: int) -> tuple[str, str, str]:
     return subject, html, text
 
 
+def email_changed_email(name: str, new_email: str) -> tuple[str, str]:
+    """To the OLD address after the account moved to a new one."""
+    body = (
+        f"<p>Hallo {escape(name)},</p>"
+        f"<p>dein Konto bei <strong>lyst</strong> gehört jetzt zur Adresse "
+        f"<strong>{escape(new_email)}</strong>. Anmelde-Codes gehen ab sofort dorthin.</p>"
+        f"<p>Warst du das nicht? Dann melde dich gleich bei der Person, die lyst für dich betreibt.</p>"
+    )
+    return "Deine E-Mail-Adresse bei lyst wurde geändert", _BASE.format(title="Adresse geändert", body=body)
+
+
 def reminder_email(list_title: str, message: str | None, app_url: str) -> tuple[str, str]:
-    msg_html = f"<p><em>{message}</em></p>" if message else ""
+    msg_html = f"<p><em>{escape(message)}</em></p>" if message else ""
     body = (
         f"<p>Erinnerung an deine Liste:</p>"
-        f"<h2 style='font-size:22px;margin:8px 0 16px 0;font-weight:500;letter-spacing:-0.01em;'>{list_title}</h2>"
+        f"<h2 style='font-size:22px;margin:8px 0 16px 0;font-weight:500;letter-spacing:-0.01em;'>{escape(list_title)}</h2>"
         f"{msg_html}"
         f"{_btn(app_url, 'Liste öffnen')}"
     )
-    return f"lyst erinnert: {list_title}", _BASE.format(title=f"Erinnerung: {list_title}", body=body)
+    return f"lyst erinnert: {list_title}", _BASE.format(title=f"Erinnerung: {escape(list_title)}", body=body)
 
 
 def plant_care_reminder_email(
@@ -127,12 +144,12 @@ def plant_care_reminder_email(
     """Sent by the scheduler when a plant's care moment falls due. `kind` is
     "water", "fertilize" or "prune". `note` carries the optional "wie viel"-
     Freitext, only shown for watering."""
-    safe_name = (plant_name or "(Pflanze)").replace("<", "&lt;").replace(">", "&gt;")
+    safe_name = escape(plant_name or "(Pflanze)")
     note_html = ""
     if kind == "water":
         headline, action, intro, emoji = "Zeit zum Gießen", "gießen", "Diese Pflanze braucht Wasser:", "💧"
         note_html = (
-            f"<p style='color:{_MUTED};font-size:14px;'><em>{note}</em></p>" if note else ""
+            f"<p style='color:{_MUTED};font-size:14px;'><em>{escape(note)}</em></p>" if note else ""
         )
     elif kind == "prune":
         headline, action, intro, emoji = "Zeit für den Schnitt", "schneiden", "Diese Pflanze sollte geschnitten werden:", "🌿"
@@ -149,7 +166,7 @@ def plant_care_reminder_email(
 
 def welcome_email(name: str, app_url: str) -> tuple[str, str]:
     body = (
-        f"<p>Hallo {name},</p>"
+        f"<p>Hallo {escape(name)},</p>"
         f"<p>willkommen bei <strong>lyst</strong>! Dein Konto ist jetzt einsatzbereit.</p>"
         f"<p>Erstelle deine erste Einkaufsliste, Packliste oder Notiz:</p>"
         f"{_btn(app_url, 'lyst öffnen')}"
@@ -165,8 +182,8 @@ def test_email(triggered_by: str, recipient: str) -> tuple[str, str]:
         f"korrekt konfiguriert und lyst kann Einladungen, Anmelde-Codes und "
         f"Erinnerungen verschicken.</p>"
         f"<p style='color:{_MUTED};font-size:14px;margin-top:32px;'>"
-        f"Empfänger: <code>{recipient}</code><br>"
-        f"Ausgelöst von: {triggered_by}"
+        f"Empfänger: <code>{escape(recipient)}</code><br>"
+        f"Ausgelöst von: {escape(triggered_by)}"
         f"</p>"
     )
     return "lyst — Test-E-Mail", _BASE.format(title="Test-E-Mail", body=body)
@@ -178,8 +195,8 @@ def recipe_share_email(
     """External-share email: sender shared a recipe with someone who does
     not have a Lyst account. They get the public link."""
     body = (
-        f"<p><strong>{sharer_name}</strong> hat dir ein Rezept geteilt:</p>"
-        f'<p style="font-size:18px;margin:12px 0 4px 0;">"{recipe_title}"</p>'
+        f"<p><strong>{escape(sharer_name)}</strong> hat dir ein Rezept geteilt:</p>"
+        f'<p style="font-size:18px;margin:12px 0 4px 0;">"{escape(recipe_title)}"</p>'
         f"<p>Du kannst es direkt im Browser ansehen — kein Konto nötig:</p>"
         f"{_btn(share_url, 'Rezept öffnen')}"
         f"<p style='color:{_MUTED};font-size:14px;'>"
@@ -189,7 +206,7 @@ def recipe_share_email(
     )
     return (
         f"{sharer_name} hat dir ein Rezept geteilt: {recipe_title}",
-        _BASE.format(title=f"Rezept: {recipe_title}", body=body),
+        _BASE.format(title=f"Rezept: {escape(recipe_title)}", body=body),
     )
 
 
@@ -198,7 +215,7 @@ def recipe_book_share_email(
 ) -> tuple[str, str]:
     """External-share email for a whole recipe book."""
     body = (
-        f"<p><strong>{sharer_name}</strong> hat dir das gesamte Rezeptbuch geteilt.</p>"
+        f"<p><strong>{escape(sharer_name)}</strong> hat dir das gesamte Rezeptbuch geteilt.</p>"
         f"<p>Du kannst alle Rezepte im Browser durchstöbern — kein Konto nötig:</p>"
         f"{_btn(share_url, 'Rezeptbuch öffnen')}"
         f"<p style='color:{_MUTED};font-size:14px;'>"
@@ -223,11 +240,11 @@ def task_assigned_email(
     "list" or "note" — we use it to phrase the breadcrumb. URL deep-
     links to the parent resource with `task=<id>` so a future frontend
     highlight-pass can scroll-into-view + pulse the row."""
-    safe_text = (task_text or "(ohne Text)").replace("<", "&lt;").replace(">", "&gt;")
-    safe_parent = (parent_title or "").replace("<", "&lt;").replace(">", "&gt;")
+    safe_text = escape(task_text or "(ohne Text)")
+    safe_parent = escape(parent_title or "")
     where = "Liste" if parent_kind == "list" else "Notiz"
     body = (
-        f"<p><strong>{actor_name}</strong> hat dir eine Aufgabe zugewiesen:</p>"
+        f"<p><strong>{escape(actor_name)}</strong> hat dir eine Aufgabe zugewiesen:</p>"
         f'<p style="font-size:17px;margin:8px 0 4px 0;">„{safe_text}"</p>'
         f'<p style="color:{_MUTED};font-size:13px;margin-top:0;">'
         f"in der {where} <em>„{safe_parent}\"</em></p>"
@@ -249,8 +266,8 @@ def task_reminder_email(
     url: str,
 ) -> tuple[str, str]:
     """Sent by the scheduler when a task's reminder_at falls due."""
-    safe_text = (task_text or "(ohne Text)").replace("<", "&lt;").replace(">", "&gt;")
-    safe_parent = (parent_title or "").replace("<", "&lt;").replace(">", "&gt;")
+    safe_text = escape(task_text or "(ohne Text)")
+    safe_parent = escape(parent_title or "")
     where = "Liste" if parent_kind == "list" else "Notiz"
     body = (
         f'<p><strong>Erinnerung:</strong> „{safe_text}"</p>'
@@ -275,9 +292,9 @@ def note_mention_email(
     Permission is enforced on the *backend* before the email goes out —
     a mention of a user who doesn't have access to the note never
     reaches this function. (See `dispatch_new_mentions`.)"""
-    safe_title = (note_title or "(ohne Titel)").replace("<", "&lt;").replace(">", "&gt;")
+    safe_title = escape(note_title or "(ohne Titel)")
     body = (
-        f"<p><strong>{actor_name}</strong> hat dich in der Notiz "
+        f"<p><strong>{escape(actor_name)}</strong> hat dich in der Notiz "
         f'<em>„{safe_title}"</em> erwähnt.</p>'
         f"{_btn(note_url, 'Notiz öffnen')}"
         f'<p style="color:{_MUTED};font-size:13px;">'
@@ -296,8 +313,8 @@ def note_share_email(
     """External-share email: sender shared a note with someone who does
     not have a Lyst account. They get the public read-only link."""
     body = (
-        f"<p><strong>{sharer_name}</strong> hat dir eine Notiz geteilt:</p>"
-        f'<p style="font-size:18px;margin:12px 0 4px 0;">"{note_title}"</p>'
+        f"<p><strong>{escape(sharer_name)}</strong> hat dir eine Notiz geteilt:</p>"
+        f'<p style="font-size:18px;margin:12px 0 4px 0;">"{escape(note_title)}"</p>'
         f"<p>Du kannst sie direkt im Browser ansehen — kein Konto nötig:</p>"
         f"{_btn(share_url, 'Notiz öffnen')}"
         f"<p style='color:{_MUTED};font-size:14px;'>"
@@ -307,5 +324,5 @@ def note_share_email(
     )
     return (
         f"{sharer_name} hat dir eine Notiz geteilt: {note_title}",
-        _BASE.format(title=f"Notiz: {note_title}", body=body),
+        _BASE.format(title=f"Notiz: {escape(note_title)}", body=body),
     )

@@ -87,7 +87,7 @@ export function LoginPage() {
               forgetCode();
               setPending(null);
             }}
-            onSignedIn={(r) => {
+            onDone={(r) => {
               markPasskeyPrompt();
               signedIn(r);
             }}

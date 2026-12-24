@@ -64,6 +64,12 @@ export async function discardAllFailed(): Promise<void> {
   await refreshCounters();
 }
 
+/** Logout: the queue belongs to the person who made the changes. */
+export async function discardAll(): Promise<void> {
+  await db.ops.clear();
+  await refreshCounters();
+}
+
 export async function retry(id: number): Promise<void> {
   await db.ops.update(id, { failed_reason: null, failed_at: null });
   await flush();

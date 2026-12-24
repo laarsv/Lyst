@@ -109,7 +109,12 @@ export const AuthApi = {
 
 export const MeApi = {
   get: () => api.get<{ data: User }>('/me').then(unwrap),
-  update: (payload: { name?: string; email?: string }) => api.patch<{ data: User }>('/me', payload).then(unwrap),
+  update: (payload: { name?: string }) => api.patch<{ data: User }>('/me', payload).then(unwrap),
+  /** Sends a code to the new address; it only takes over with `confirmEmail`. */
+  requestEmail: (email: string) =>
+    api.post<{ data: { code_id: string } }>('/me/email/request', { email }).then(unwrap),
+  confirmEmail: (code_id: string, code: string) =>
+    api.post<{ data: User }>('/me/email', { code_id, code }).then(unwrap),
   /** People the current user has shared anything with before, deduped
    *  and ordered by recency. Powers the "Zuletzt geteilt mit" chips
    *  in the share panels. */

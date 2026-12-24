@@ -1,6 +1,7 @@
 import axios, { AxiosError, type AxiosInstance } from 'axios';
 import { useAuthStore } from '@/store/auth';
 import { getClientId } from '@/lib/clientId';
+import { clearCachedData } from '@/lib/localData';
 
 const API_BASE = '/api';
 
@@ -34,8 +35,10 @@ async function tryRefresh(): Promise<string | null> {
       const token = r.data.data?.access_token ?? null;
       if (token) useAuthStore.getState().setAccessToken(token);
       return token;
-    } catch {
+    } catch (e) {
       useAuthStore.getState().clear();
+      // Session ended (e.g. cut off from another device), not just offline.
+      if (axios.isAxiosError(e) && e.response?.status === 401) await clearCachedData();
       return null;
     } finally {
       refreshPromise = null;

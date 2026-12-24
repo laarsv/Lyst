@@ -115,6 +115,17 @@ lyst.example.com {
 That's it — Caddy handles ACME, HTTPS, HTTP/2, and WebSocket upgrades
 automatically.
 
+### Behind any proxy
+
+- Set `TRUSTED_PROXY_HOPS=2`, so limits count the real client address.
+- Proxy on the same machine: set `LYST_LISTEN=127.0.0.1:8091`, so nobody in the
+  LAN reaches Lyst without it. If the proxy is itself a container, put the
+  `frontend` service into its Docker network with a `docker-compose.override.yml`
+  (ignored by git) and forward to `<alias>:8080`.
+- Send HSTS from the proxy, e.g. in Caddy
+  `header Strict-Transport-Security "max-age=31536000"`. Lyst's own nginx sends
+  the other security headers.
+
 ### Traefik (docker-compose snippet)
 
 If you already run Traefik in the same Docker network, add labels to the

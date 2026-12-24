@@ -48,7 +48,7 @@
     "markdown-it": "^14.1.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.27.0",
+    "react-router-dom": "^7.18.8",
     "tiptap-extension-global-drag-handle": "^0.1.18",
     "workbox-expiration": "^7.1.0",
     "workbox-precaching": "^7.1.0",

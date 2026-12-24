@@ -28,8 +28,8 @@ class UserUpdate(BaseModel):
 
 
 class UserSelfUpdate(BaseModel):
+    """The address changes only with a code sent to the new one (POST /me/email)."""
     name: str | None = None
-    email: EmailStr | None = None
 
 
 class UserOut(UserBase):

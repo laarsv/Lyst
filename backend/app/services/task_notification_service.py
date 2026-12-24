@@ -29,12 +29,12 @@ logger = logging.getLogger(__name__)
 
 
 def _link_for_list_item(list_id: int, item_id: int) -> str:
-    base = (settings.APP_URL or "").rstrip("/")
+    base = (settings.FRONTEND_URL or "").rstrip("/")
     return f"{base or ''}/lists/{list_id}?task={item_id}"
 
 
 def _link_for_note_task(note_id: int, task_id: int) -> str:
-    base = (settings.APP_URL or "").rstrip("/")
+    base = (settings.FRONTEND_URL or "").rstrip("/")
     return f"{base or ''}/notes?focus={note_id}&task={task_id}"
 
 

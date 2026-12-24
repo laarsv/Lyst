@@ -117,10 +117,10 @@ async def _user_ids_with_access(db: AsyncSession, note: Note) -> set[int]:
 
 
 def _note_deeplink(note_id: int) -> str:
-    """Best-effort URL into the editor at this note. APP_URL is the
+    """Best-effort URL into the editor at this note. FRONTEND_URL is the
     canonical setting; we point at /notes?focus=<id>, the same query
     the existing search-modal deep-link uses."""
-    base = (settings.APP_URL or "").rstrip("/")
+    base = (settings.FRONTEND_URL or "").rstrip("/")
     if not base:
         return f"/notes?focus={note_id}"
     return f"{base}/notes?focus={note_id}"

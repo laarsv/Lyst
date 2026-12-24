@@ -79,7 +79,7 @@ async def post_import_photo(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Nur JPG, PNG und WebP werden unterstützt",
         )
-    data = await file.read()
+    data = await file.read(MAX_PHOTO_BYTES + 1)
     if len(data) > MAX_PHOTO_BYTES:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -121,7 +121,7 @@ async def post_import_photos(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Nur JPG, PNG und WebP werden unterstützt",
             )
-        data = await f.read()
+        data = await f.read(MAX_PHOTO_BYTES + 1)
         if len(data) > MAX_PHOTO_BYTES:
             raise HTTPException(
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -277,7 +277,7 @@ async def post_import_email(
     created_ids: list[int] = []
     counts = {"created": 0, "duplicate": 0, "unrecognized": 0, "error": 0}
     for f in files:
-        data = await f.read()
+        data = await f.read(_IMPORT_MAX_BYTES + 1)
         if not data:
             results.append(EmlBatchItem(filename=f.filename, status="error", message="Leere Datei"))
             counts["error"] += 1

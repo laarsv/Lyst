@@ -4,7 +4,6 @@ import { Check } from 'lucide-react';
 import { getApiError } from '@/api/client';
 import { CodeInput, type CodeState } from '@/components/CodeInput';
 import { CODE_LENGTH, forgetCode } from '@/lib/loginCode';
-import type { AuthResponse } from '@/types';
 
 // How long the code-field animations run (index.css). The wave runs at least briefly so a fast
 // server does not make it flash.
@@ -15,22 +14,24 @@ const RESEND_AFTER_S = 30;
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /**
- * Second step of every code sign-in (login and registration link): the six boxes, the last
+ * Second step wherever a mail code is needed (login, registration link, new address): the six boxes, the last
  * digit submits exactly once. A rejected code (400) shakes and clears; no connection or a
  * server error keeps the code and offers "Noch einmal versuchen".
  */
-export function CodeStep({
+export function CodeStep<T>({
   email,
   verify,
   resend,
   onBack,
-  onSignedIn,
+  onDone,
+  doneText = 'Angemeldet',
 }: {
   email: string;
-  verify: (code: string) => Promise<AuthResponse>;
+  verify: (code: string) => Promise<T>;
   resend: () => Promise<void>;
   onBack: () => void;
-  onSignedIn: (r: AuthResponse) => void;
+  onDone: (r: T) => void;
+  doneText?: string;
 }) {
   const [code, setCode] = useState('');
   const [state, setState] = useState<CodeState>('typing');
@@ -77,7 +78,7 @@ export function CodeStep({
     forgetCode(); // right away, not after the animation
     setState('ok');
     await pause(DONE_MS);
-    onSignedIn(answer.value);
+    onDone(answer.value);
   };
 
   const type = (value: string) => {
@@ -130,7 +131,7 @@ export function CodeStep({
             {state === 'checking' && 'Code wird geprüft…'}
             {state === 'ok' && (
               <span className="code-done flex items-center gap-1.5 font-semibold text-brand">
-                <Check size={16} aria-hidden="true" /> Angemeldet
+                <Check size={16} aria-hidden="true" /> {doneText}
               </span>
             )}
           </p>

@@ -1,7 +1,7 @@
 """Session cut-off: deactivation and "log out on all other devices" end old sessions for good."""
 from datetime import datetime, timedelta, timezone
 
-from jose import jwt
+import jwt
 from sqlalchemy import update
 
 from app.core.config import settings

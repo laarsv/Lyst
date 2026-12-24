@@ -12,6 +12,15 @@ def _blank_to_none(v: str | None) -> str | None:
     v = v.strip()
     return v or None
 
+
+def _web_url(v: str | None) -> str | None:
+    """source_url becomes a link on the (public) recipe page, so no javascript: and the like."""
+    v = _blank_to_none(v)
+    if v is not None and not v.lower().startswith(("http://", "https://")):
+        raise ValueError("Die Quelle muss mit http:// oder https:// beginnen")
+    return v
+
+
 from app.models.recipe import NutritionSource
 from app.schemas.share import ShareState
 
@@ -160,6 +169,7 @@ class RecipeCreate(RecipeBase):
     steps: list[StepCreate] = Field(default_factory=list)
 
     _normalise_tips = field_validator("tips")(_blank_to_none)
+    _check_source_url = field_validator("source_url")(_web_url)
 
 
 # --- Bulk structured import (no AI) ---
@@ -229,6 +239,7 @@ class RecipeUpdate(BaseModel):
 
     # "" → None so clearing the tip in the edit form stores a clean NULL.
     _normalise_tips = field_validator("tips")(_blank_to_none)
+    _check_source_url = field_validator("source_url")(_web_url)
 
 
 class RecipeSummary(RecipeBase):
