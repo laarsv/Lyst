@@ -4,6 +4,8 @@ import { getClientId } from '@/lib/clientId';
 import type { ListItem } from '@/types';
 
 export type WsMessage =
+  | { type: 'items_removed'; payload: number[] }
+  | { type: 'categorization_finished'; payload: Record<string, never> }
   | { type: 'item_created'; payload: ListItem }
   | { type: 'item_updated'; payload: ListItem }
   | { type: 'item_deleted'; payload: { id: number } }

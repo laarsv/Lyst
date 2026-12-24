@@ -15,6 +15,7 @@ import { categoriesForType } from '@/data/listCategories';
 
 interface Props {
   open: boolean;
+  onRemove?: () => void;
   list: ListSummary;
   onClose: () => void;
   onListUpdate: (patch: Partial<ListSummary>) => void;
@@ -33,6 +34,7 @@ const TYPE_OPTIONS: { v: ListType; label: string }[] = [
 /** Slide-in side panel with list-level configuration. */
 export function ListSettingsPanel({
   open,
+  onRemove,
   list,
   onClose,
   onListUpdate,
@@ -120,6 +122,11 @@ export function ListSettingsPanel({
           <Section title="Verlauf">
             <HistoryPanel listId={list.id} />
           </Section>
+          {onRemove && (
+            <button type="button" className="btn-secondary w-full !text-danger" onClick={onRemove}>
+              Liste löschen …
+            </button>
+          )}
         </div>
       </aside>
     </>

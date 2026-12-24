@@ -217,6 +217,10 @@ export const AiListsApi = {
 };
 
 export const ItemsApi = {
+  retryCategory: (listId: number, itemId: number) =>
+    api.post<{ data: ListItem }>(`/lists/${listId}/items/${itemId}/categorize`).then(unwrap),
+  clear: (listId: number, ids: number[], checked_only: boolean) =>
+    api.post<{ data: number[] }>(`/lists/${listId}/items/clear`, { ids, checked_only }).then(unwrap),
   list: (listId: number) =>
     api.get<{ data: ListItem[] }>(`/lists/${listId}/items`).then(unwrap),
   create: (

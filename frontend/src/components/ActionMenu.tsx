@@ -18,6 +18,7 @@ export interface ActionMenuItem {
   icon: LucideIcon;
   run: () => void;
   danger?: boolean;
+  group?: string;
 }
 
 interface Props {
@@ -53,15 +54,19 @@ export function ActionMenu({ items, label = 'Mehr', triggerLabel, triggerIcon }:
 
   if (items.length === 0) return null;
 
+  const grouped = items.some((item) => item.group);
   const rows = (variant: 'sheet' | 'dropdown') => {
     const base =
       variant === 'sheet'
         ? 'w-full flex items-center gap-3 px-5 py-3.5 text-[15px] text-left transition active:bg-page'
         : 'w-full flex items-center gap-2 px-3 py-2 rounded text-sm text-left hover:bg-page transition';
     const sz = variant === 'sheet' ? 20 : 16;
-    return items.map(({ label: rowLabel, icon: Icon, run, danger }) => (
+    return items.map(({ label: rowLabel, icon: Icon, run, danger, group }, index) => (
+      <div key={rowLabel}>
+        {group && items[index - 1]?.group !== group && (
+          <div className={`text-xs font-semibold text-muted pt-3 pb-1 px-5 md:px-3 ${index ? 'border-t border-line mt-1' : ''}`}>{group}</div>
+        )}
       <button
-        key={rowLabel}
         type="button"
         role="menuitem"
         onClick={() => {
@@ -73,6 +78,7 @@ export function ActionMenu({ items, label = 'Mehr', triggerLabel, triggerIcon }:
         <Icon size={sz} className={`shrink-0 ${danger ? '' : 'text-muted'}`} />
         {rowLabel}
       </button>
+      </div>
     ));
   };
 
@@ -99,7 +105,7 @@ export function ActionMenu({ items, label = 'Mehr', triggerLabel, triggerIcon }:
         <BottomSheet
           open={open}
           onClose={() => setOpen(false)}
-          maxHeightClass="max-h-[60vh]"
+          maxHeightClass={grouped ? "max-h-[85dvh]" : "max-h-[60vh]"}
           ariaLabel={triggerLabel ?? label}
         >
           <div className="py-1">{rows('sheet')}</div>
@@ -108,7 +114,7 @@ export function ActionMenu({ items, label = 'Mehr', triggerLabel, triggerIcon }:
         open && (
           <div
             role="menu"
-            className="absolute right-0 top-full mt-1 z-30 min-w-[220px] card p-1 shadow-flat border border-line bg-surface"
+            className={`absolute right-0 top-full mt-1 z-30 card border border-line bg-surface ${grouped ? 'w-72 max-h-[65dvh] overflow-y-auto p-2 !rounded-2xl shadow-xl' : 'min-w-[220px] p-1 shadow-flat'}`}
           >
             {rows('dropdown')}
           </div>

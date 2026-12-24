@@ -313,15 +313,7 @@ async def post_categorize(
     user: User = Depends(require_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Categorize all items on this list. By default skips items that already
-    have a category and items the user manually locked. With `force=true`,
-    re-categorizes everything (including locked items, since this only fires
-    on explicit user action) and clears existing categories first so the
-    progress UI on the frontend can observe each item flipping in turn.
-
-    Runs as a background task and returns the count of items queued. The
-    frontend listens to the existing `item_updated` WebSocket events to
-    drive its progress counter."""
+    """Keep existing categories until a replacement is available."""
     try:
         lst, _, _ = await get_list_for_user(db, list_id, user.id, require_edit=True)
     except ValueError as e:
@@ -341,28 +333,7 @@ async def post_categorize(
     items_q = await db.execute(select(ListItem).where(ListItem.list_id == list_id))
     all_items = list(items_q.scalars().all())
 
-    if force:
-        targets = all_items
-        # Clear categories upfront so the UI shows them flipping back to
-        # "pending" then to the new category as the worker progresses.
-        for it in targets:
-            it.category = None
-            it.category_locked = False
-        await db.commit()
-        for it in targets:
-            await ws_manager.broadcast(
-                list_id,
-                {"type": "item_updated", "payload": {
-                    "id": it.id, "list_id": it.list_id, "text": it.text,
-                    "is_checked": it.is_checked, "quantity": it.quantity,
-                    "unit": it.unit, "position": it.position,
-                    "category": None, "category_locked": False,
-                    "created_at": it.created_at.isoformat(),
-                    "updated_at": it.updated_at.isoformat(),
-                }},
-            )
-    else:
-        targets = [it for it in all_items if it.category is None and not it.category_locked]
+    targets = [it for it in all_items if force or (it.category is None and not it.category_locked)]
 
     # Lazy-import to avoid a circular import at module load.
     from app.routers.items import _categorize_set_in_background

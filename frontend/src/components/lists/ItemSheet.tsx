@@ -25,6 +25,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useScrollLock } from '@/hooks/useScrollLock';
 import { createPortal } from 'react-dom';
+import { ItemsApi } from '@/api/endpoints';
+import { getApiError } from '@/api/client';
+import { invalidateOverview } from '@/hooks/useOverviewQuery';
 import { X } from 'lucide-react';
 import type { ListItem, ListType } from '@/types';
 import { UnitCombobox } from '@/components/UnitCombobox';
@@ -41,6 +44,7 @@ interface AssignableUser {
 
 interface Props {
   open: boolean;
+  allowRetry?: boolean;
   item: ListItem;
   listType: ListType;
   canEdit: boolean;
@@ -54,6 +58,7 @@ const MOBILE_MQ = '(max-width: 767.98px)';
 
 export function ItemSheet({
   open,
+  allowRetry,
   item,
   listType,
   canEdit,
@@ -143,6 +148,7 @@ export function ItemSheet({
       canEdit={canEdit}
       assignableUsers={assignableUsers}
       showAufgabe={showAufgabe}
+      allowRetry={allowRetry}
       onUpdate={onUpdate}
       onDelete={onDelete}
       onClose={onClose}
@@ -207,6 +213,7 @@ function ItemFields({
   canEdit,
   assignableUsers,
   showAufgabe,
+  allowRetry,
   onUpdate,
   onDelete,
   onClose,
@@ -217,10 +224,27 @@ function ItemFields({
   canEdit: boolean;
   assignableUsers: AssignableUser[];
   showAufgabe: boolean;
+  allowRetry?: boolean;
   onUpdate: (patch: Partial<ListItem>) => void;
   onDelete: () => void;
   onClose: () => void;
 }) {
+  const [retrying, setRetrying] = useState(false);
+  const [failure, setFailure] = useState('');
+  const retry = async () => {
+    setRetrying(true);
+    setFailure('');
+    try {
+      await ItemsApi.retryCategory(item.list_id, item.id);
+      invalidateOverview(`list-detail:${item.list_id}`);
+      onClose();
+    } catch (e) {
+      setFailure(getApiError(e));
+    } finally {
+      setRetrying(false);
+    }
+  };
+
   // Local state for the text input so typing doesn't push a PATCH
   // per keystroke. Saved on blur, on Enter, and again on close.
   const [text, setText] = useState(item.text);
@@ -261,7 +285,7 @@ function ItemFields({
   return (
     <div className="px-4 sm:px-5 pb-3 space-y-4">
       <div className="flex items-center justify-between">
-        <div className="text-xs font-medium uppercase tracking-wide text-muted">Item</div>
+        <div className="text-lg font-semibold">{listType === 'SHOPPING' ? 'Artikel' : 'Eintrag'} bearbeiten</div>
         <button
           type="button"
           aria-label="Schließen"
@@ -333,20 +357,23 @@ function ItemFields({
               disabled={!canEdit}
               onChange={(cat) => onUpdate({ category: cat })}
             />
+            {allowRetry && !item.category && item.id > 0 && (
+              <div className="mt-2 text-sm text-muted">
+                <p role="status">{failure || 'Wähle eine Kategorie oder lass sie automatisch zuordnen.'}</p>
+                <button type="button" className="text-brand font-medium min-h-10" disabled={retrying} onClick={retry}>
+                  {retrying ? 'Wird zugeordnet …' : 'Erneut versuchen'}
+                </button>
+              </div>
+            )}
           </FieldGroup>
         )}
       </div>
 
       {showAufgabe && (
-        <>
-          <div className="flex items-center gap-2 pt-1">
-            <span className="h-px flex-1 bg-line" />
-            <span className="text-xs font-medium uppercase tracking-wide text-muted">
-              Aufgabe
-            </span>
-            <span className="h-px flex-1 bg-line" />
-          </div>
-
+        <details open={!!(item.assignee_id || item.due_at || item.reminder_at || listType !== 'SHOPPING')}>
+          <summary className="cursor-pointer text-sm font-medium text-muted py-2 mb-1">
+            Aufgabe und Erinnerung
+          </summary>
           <div className="space-y-3">
             <Field label="Zuweisen an">
               <select
@@ -393,7 +420,7 @@ function ItemFields({
               />
             </Field>
           </div>
-        </>
+        </details>
       )}
 
       <div className="flex justify-between items-center pt-2 border-t border-line">

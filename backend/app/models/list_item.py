@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin
@@ -24,7 +24,7 @@ class ListItem(Base, TimestampMixin):
     unit: Mapped[str | None] = mapped_column(String(32), nullable=True)
     position: Mapped[int] = mapped_column(Integer, default=0, nullable=False, index=True)
     # Filled in asynchronously by the Ollama categorizer for SHOPPING-type
-    # lists. Null means "not yet categorized" and the UI shows a pending state.
+    # lists. Null also covers unavailable AI and manual mode.
     category: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     # When true, the user manually picked this category — auto-categorizer
     # MUST NOT overwrite it (unless explicitly forced by the regenerate flow).
@@ -58,3 +58,12 @@ class ListItem(Base, TimestampMixin):
 
     list: Mapped["List"] = relationship(back_populates="items")
     assignee: Mapped["User | None"] = relationship(foreign_keys=[assignee_id])
+
+
+class ListCategoryMemory(Base):
+    __tablename__ = "list_category_memory"
+
+    list_id: Mapped[int] = mapped_column(ForeignKey("lists.id", ondelete="CASCADE"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    name: Mapped[str] = mapped_column(Text, primary_key=True)
+    category: Mapped[str] = mapped_column(String(64), nullable=False)

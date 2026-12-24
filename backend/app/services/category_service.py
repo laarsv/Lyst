@@ -7,15 +7,14 @@ pre-fills CHECKLIST categories at creation time and CUSTOM lists have
 no categorization by spec.
 
 Output contract: the model returns `{"category": "<one of CATEGORIES>"}`.
-Going through `format: "json"` (constraint at sampling time) is way more
-reliable than "respond with one word" prose prompts on small models.
-The `_normalize` fallback still runs against the parsed string — handles
-the rare case where the model invents a near-but-not-quite category name.
+The JSON schema restricts output to the allowed names for this list type.
 """
 from __future__ import annotations
 
 import logging
 
+from sqlalchemy.dialects.postgresql import insert
+from app.models.list_item import ListCategoryMemory
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.list import ListType
@@ -112,7 +111,7 @@ async def categorize_item(
        - the model's reply couldn't be parsed after one retry
 
     The caller leaves item.category as null when None is returned; the UI
-    renders that as "Wird kategorisiert…".
+    offers manual assignment and retry.
 
     `list_type` defaults to SHOPPING for backwards compatibility with any
     older call sites that haven't been updated yet — but new code should
@@ -141,41 +140,38 @@ async def categorize_item(
             system=system_prompt,
             model=model,
             temperature=0.0,
+            # qwen3 otherwise uses the entire short budget for reasoning.
+            think=False,
+            format_schema={
+                "type": "object",
+                "properties": {"category": {"type": "string", "enum": categories}},
+                "required": ["category"],
+            },
             max_tokens=64,
             timeout=30.0,
         )
     except OllamaError as e:
         logger.info(
-            "Ollama categorization failed for %r (type=%s): %s",
-            cleaned,
+            "Ollama categorization failed (type=%s): %s",
             effective_type.value,
             e.message,
         )
         return None
 
-    raw_value = ""
-    if isinstance(parsed, dict):
-        raw_value = str(parsed.get("category") or "").strip()
-    elif isinstance(parsed, str):
-        raw_value = parsed.strip()
-    return _normalize(raw_value, categories)
+    value = parsed.get("category") if isinstance(parsed, dict) else None
+    return value if value in categories else None
 
 
-def _normalize(raw: str, categories: list[str]) -> str:
-    """Coerce the model's reply into one of the known categories for this
-    list type. Falls back to 'Sonstiges' (always present in both fixed
-    sets) when the reply can't be matched."""
-    if not raw:
-        return DEFAULT_CATEGORY
-    category_set = set(categories)
-    # Try exact match first
-    for line in raw.splitlines():
-        line = line.strip().strip("`'\"-• ")
-        if line in category_set:
-            return line
-    # Then case-insensitive contains
-    lower = raw.lower()
-    for cat in categories:
-        if cat.lower() in lower:
-            return cat
-    return DEFAULT_CATEGORY
+def memory_key(list_id: int, kind: ListType, text: str) -> dict:
+    return {"list_id": list_id, "kind": kind.value, "name": " ".join(text.lower().split())}
+
+
+async def remember(db: AsyncSession, key: dict, category: str, *, replace: bool) -> None:
+    stmt = insert(ListCategoryMemory).values(**key, category=category)
+    if replace:
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["list_id", "kind", "name"], set_={"category": category}
+        )
+    else:
+        stmt = stmt.on_conflict_do_nothing()
+    await db.execute(stmt)

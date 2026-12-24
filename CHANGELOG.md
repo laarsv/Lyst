@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen pro Release. Datumsangaben sind ISO 8601.
 
 ## Unveröffentlicht
 
+### Listen
+
+- Kompakte Listenansicht mit gruppiertem Menü, getrennten erledigten Einträgen und Einkaufsmodus mit eingeschaltetem Bildschirm auf unterstützten Geräten.
+- Liste leeren und Erledigte entfernen mit Bestätigung und kurzer Rückgängig-Frist. Die Liste und ihre Freigaben bleiben erhalten.
+- Ollama liefert feste Kategorien ohne Denkmodus. Fehlende Zuordnungen lassen sich einzeln oder gesammelt wiederholen.
+- Migration `0036` speichert Zuordnungen pro Liste und Typ, auch nach dem Leeren. Beim Löschen der Liste werden diese mitgelöscht.
+
+### Anmeldung
+
 Anmeldung per Code und Passkey statt Passwort; Mailversand über SMTP statt Brevo.
 
 ### Breaking

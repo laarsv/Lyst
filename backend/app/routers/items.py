@@ -1,7 +1,8 @@
 import logging
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import select, delete
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -10,7 +11,7 @@ from app.core.database import AsyncSessionLocal, get_db
 from app.core.dependencies import get_client_id, require_user
 from app.core.responses import ok
 from app.models.list import CategorizationMode, List as ListModel, ListType
-from app.models.list_item import ListItem
+from app.models.list_item import ListItem, ListCategoryMemory
 from app.models.user import User
 from app.schemas.list_item import (
     BulkItemsCreate,
@@ -19,7 +20,7 @@ from app.schemas.list_item import (
     ListItemUpdate,
     ReorderRequest,
 )
-from app.services.category_service import categorize_item
+from app.services.category_service import categorize_item, categories_for_type, memory_key, remember
 from app.services.item_service import (
     bulk_create_items,
     create_item,
@@ -30,7 +31,7 @@ from app.services.item_service import (
     update_item,
 )
 from app.services.list_service import get_list_for_user
-from app.services.realtime_events import emit_list_item_event
+from app.services.realtime_events import emit_list_event, emit_list_item_event
 from app.services.task_service import apply_task_fields, list_assignable_user_ids
 from app.services.task_notification_service import notify_task_assigned_list_item
 from app.services.ws_manager import manager as ws_manager
@@ -77,57 +78,91 @@ async def _list_mode(db: AsyncSession, list_id: int) -> tuple[ListType | None, C
 
 
 async def _categorize_in_background(
-    list_id: int, item_id: int, list_type: ListType
-) -> None:
-    """Runs after the POST response has been sent. Uses its own DB session
-    (FastAPI's request-scoped session is gone by the time this fires).
-
-    Skips items that already carry a category or are locked by the user.
-    `list_type` is captured at scheduling time and forwarded to the
-    categorizer so SHOPPING/PACKING get their respective prompts; for
-    CHECKLIST/CUSTOM the categorizer returns None and this task no-ops.
-    """
+    list_id: int, item_id: int, list_type: ListType, force: bool = False
+) -> bool:
+    categories = categories_for_type(list_type)
+    if not categories:
+        return False
     async with AsyncSessionLocal() as db:
-        item = (await db.execute(select(ListItem).where(ListItem.id == item_id))).scalar_one_or_none()
-        if not item or item.category is not None or item.category_locked:
-            return
-        category = await categorize_item(db, item.text, list_type)
-        if category is None:
-            return
+        item = await get_item(db, list_id, item_id)
+        if not item or (not force and (item.category or item.category_locked)):
+            return False
+        key = memory_key(list_id, list_type, item.text)
+        hit = None if force else await db.get(ListCategoryMemory, key)
+        if hit and hit.category in categories:
+            category = hit.category
+        else:
+            category = await categorize_item(db, item.text, list_type)
+            if category is None:
+                return False
+        # Never overwrite edits made while waiting for the model.
+        current = await db.scalar(
+            select(ListItem).where(ListItem.id == item_id, ListItem.list_id == list_id,
+                                   ListItem.updated_at == item.updated_at).with_for_update()
+        )
+        if not current or (await _list_mode(db, list_id))[0] != list_type:
+            return False
         item.category = category
+        item.category_locked = False
+        if not hit:
+            await remember(db, key, category, replace=force)
         await db.commit()
         await db.refresh(item)
-        await ws_manager.broadcast(
-            list_id,
-            {"type": "item_updated", "payload": ListItemOut.model_validate(item).model_dump(mode="json")},
-        )
+        if item.assignee_id:
+            await db.refresh(item, attribute_names=["assignee"])
+        await ws_manager.broadcast(list_id, {"type": "item_updated", "payload": _item_out(item)})
+        return True
 
 
 async def _categorize_set_in_background(
     list_id: int, item_ids: list[int], force: bool, list_type: ListType
 ) -> None:
-    """Categorize a fixed set of items, broadcasting each one as it lands so
-    the frontend can update its progress counter live."""
-    for iid in item_ids:
-        async with AsyncSessionLocal() as db:
-            item = (await db.execute(select(ListItem).where(ListItem.id == iid))).scalar_one_or_none()
-            if not item:
-                continue
-            if not force and (item.category is not None or item.category_locked):
-                continue
-            category = await categorize_item(db, item.text, list_type)
-            if category is None:
-                continue
-            item.category = category
-            # The bulk run is system-driven, not user-driven, so locked stays
-            # unchanged (force re-categorize doesn't lock either; locking is
-            # only for explicit per-item user overrides).
-            await db.commit()
-            await db.refresh(item)
-            await ws_manager.broadcast(
-                list_id,
-                {"type": "item_updated", "payload": ListItemOut.model_validate(item).model_dump(mode="json")},
-            )
+    try:
+        for iid in item_ids:
+            await _categorize_in_background(list_id, iid, list_type, force)
+    finally:
+        await ws_manager.broadcast(list_id, {"type": "categorization_finished", "payload": {}})
+
+
+@router.post("/{item_id}/categorize")
+async def retry_category(
+    list_id: int, item_id: int, user: User = Depends(require_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _ensure_edit(db, list_id, user.id)
+    kind, mode = await _list_mode(db, list_id)
+    if not kind or mode == CategorizationMode.OFF or not categories_for_type(kind):
+        raise HTTPException(400, "Kategorisierung ist ausgeschaltet.")
+    if not await get_item(db, list_id, item_id):
+        raise HTTPException(404, "Eintrag nicht gefunden.")
+    await db.rollback()  # Release the request connection while the model runs.
+    await _categorize_in_background(list_id, item_id, kind)
+    item = await get_item(db, list_id, item_id)
+    if not item or not item.category:
+        raise HTTPException(503, "Keine Zuordnung möglich. Bitte wähle eine Kategorie.")
+    return ok(_item_out(item))
+
+
+class ClearItems(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=10000)
+    checked_only: bool
+
+
+@router.post("/clear")
+async def clear_items(
+    list_id: int, payload: ClearItems, user: User = Depends(require_user),
+    db: AsyncSession = Depends(get_db), client_id: str | None = Depends(get_client_id),
+):
+    await _ensure_edit(db, list_id, user.id)
+    # Only remove the rows the user confirmed, never concurrent additions.
+    stmt = delete(ListItem).where(ListItem.list_id == list_id, ListItem.id.in_(payload.ids))
+    if payload.checked_only:
+        stmt = stmt.where(ListItem.is_checked.is_(True))
+    ids = list((await db.scalars(stmt.returning(ListItem.id))).all())
+    await db.commit()
+    await ws_manager.broadcast(list_id, {"type": "items_removed", "payload": ids})
+    await emit_list_event(db, list_id, "list.updated", actor_id=user.id, client_id=client_id)
+    return ok(ids)
 
 
 @router.get("")
@@ -261,6 +296,16 @@ async def patch_item(
     # Treat any user-driven category change as a lock so the auto-categorizer
     # leaves it alone. Setting category=null also clears the lock.
     if "category" in patch:
+        kind, _ = await _list_mode(db, list_id)
+        categories = categories_for_type(kind)
+        if categories:
+            key = memory_key(list_id, kind, patch.get("text") or item.text)
+            if patch["category"] is None:
+                await db.execute(delete(ListCategoryMemory).filter_by(**key))
+            elif patch["category"] in categories:
+                await remember(db, key, patch["category"], replace=True)
+            else:
+                raise HTTPException(422, "Unbekannte Kategorie")
         patch["category_locked"] = patch["category"] is not None
         # Apply the category fields inline so explicit nulls (clearing) stick;
         # update_item() filters out None values for backwards compatibility.

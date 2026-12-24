@@ -1,29 +1,6 @@
-/** Row component for a list item.
- *
- *  Quiet by default — empty fields render nothing. The row shows the
- *  drag handle, checkbox, text (with " · qty unit" appended when
- *  set), and then ONLY the chips for fields that actually have a
- *  value: assignee avatar, due-date pill, category icon. No
- *  placeholders, no "?" markers, no always-visible "assign to…"
- *  buttons.
- *
- *  Editing UX is viewport-dependent:
- *    - Mobile (≤767px): tap the text area to open the bottom sheet
- *      (`ItemSheet`), which holds every field + the Löschen button.
- *      Inline editing is intentionally disabled here — the row stays
- *      compact and the sheet is the one canonical edit surface.
- *    - Desktop: tap the text area to enter the existing inline
- *      edit. The kebab (⋮) on hover opens the same ItemSheet as a
- *      popover so the user can reach task/category fields without
- *      losing keyboard focus.
- *
- *  Gestures (mobile only):
- *    - Swipe LEFT → reveals delete button → full swipe = soft delete
- *      with undo toast (unchanged from previous iteration).
- *    - Swipe RIGHT → opens the ItemSheet. Same direction-lock as
- *      left, same 80px threshold.
- *
- *  Read-only viewers see chips but no kebab and no tap-to-edit.
+/** In a grouped list the category header replaces the drag handle and chip.
+ *  Tap the name to edit, or to check off an item in focus mode.
+ *  Swipe gestures are disabled in focus mode to prevent accidental deletion.
  */
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -31,7 +8,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import type { ListItem, ListType } from '@/types';
 import clsx from 'clsx';
 import {
-  CalendarClock,
+  CalendarClock, ChevronRight,
   Trash2,
 } from 'lucide-react';
 import {
@@ -57,6 +34,8 @@ const MOBILE_MQ = '(max-width: 767.98px)';
 interface Props {
   item: ListItem;
   canEdit: boolean;
+  focusMode?: boolean;
+  grouped?: boolean;
   /** Drives the category override + category icon. SHOPPING and PACKING
    *  have fixed sets; CHECKLIST/CUSTOM render no category UI. */
   listType?: ListType;
@@ -72,6 +51,8 @@ interface Props {
 export function SortableItem({
   item,
   canEdit,
+  focusMode = false,
+  grouped = false,
   listType,
   onToggle,
   onUpdate,
@@ -82,7 +63,7 @@ export function SortableItem({
   const swipeCommit = onSwipeDelete ?? onDelete;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
-    disabled: !canEdit,
+    disabled: !canEdit || grouped || focusMode,
   });
 
   // Sheet state — the single canonical edit surface for the row.
@@ -114,7 +95,7 @@ export function SortableItem({
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== 'touch') return;
-    if (!canEdit || committed) return;
+    if (!canEdit || focusMode || committed) return;
     if ((e.target as HTMLElement).closest('button,input,a,select,textarea')) return;
     dragState.current = {
       startX: e.clientX,
@@ -226,13 +207,14 @@ export function SortableItem({
   // fields + the Löschen action.
   const onTextClick = () => {
     if (!canEdit) return;
+    if (focusMode) return onToggle(item);
     setSheetOpen(true);
   };
 
   // Compute derived chip data.
   const hasQtyOrUnit = item.quantity !== null || (item.unit && item.unit.trim() !== '');
   const qtyUnitLabel = hasQtyOrUnit
-    ? ` · ${item.quantity ?? ''}${item.quantity !== null && item.unit ? ' ' : ''}${item.unit ?? ''}`.trimEnd()
+    ? `${item.quantity ?? ''}${item.quantity !== null && item.unit ? ' ' : ''}${item.unit ?? ''}`.trimEnd()
     : '';
   const overdue = isOverdue(item.due_at, item.is_checked);
   const CategoryIcon =
@@ -241,55 +223,30 @@ export function SortableItem({
   const rowBody = (
     <div
       className={clsx(
-        // 44px minimum height for comfortable tap targets on mobile.
-        'group flex items-center gap-2 px-3 rounded-xl border transition min-h-[44px] py-1.5 sm:py-2',
-        item.is_checked ? 'bg-page border-line' : 'bg-surface border-line',
+        'group flex items-center gap-2 sm:gap-3 py-1 px-1 border-b border-dashed border-line',
+        focusMode ? 'min-h-16' : 'min-h-[52px]',
       )}
       onClickCapture={onRowClickCaptureWhileOpen}
     >
-      {canEdit && (
-        <button
-          {...attributes}
-          {...listeners}
-          className="cursor-grab text-muted/60 hover:text-muted select-none touch-none size-7 inline-flex items-center justify-center"
-          aria-label="Verschieben"
-        >
-          ⋮⋮
-        </button>
+      {canEdit && !grouped && !focusMode && (
+        <button {...attributes} {...listeners}
+          className="cursor-grab text-muted/60 select-none touch-none size-7 shrink-0"
+          aria-label="Verschieben">⋮⋮</button>
       )}
-      <input
-        type="checkbox"
-        checked={item.is_checked}
-        onChange={() => onToggle(item)}
-        disabled={!canEdit}
-        className="size-5 rounded-md accent-brand cursor-pointer shrink-0"
-      />
-
-      {/* Text area — single entry point on both viewports: tap opens
-          the ItemSheet. Truncates aggressively; qty/unit ride after
-          the text via a separator so they never wrap to a second
-          line. Focusable via Tab → Enter (button semantics) so
-          keyboard users get to the sheet without a mouse. */}
-      <button
-        type="button"
-        onClick={onTextClick}
-        disabled={!canEdit}
-        className={clsx(
-          'flex-1 min-w-0 text-left',
-          canEdit && 'cursor-pointer',
-        )}
-      >
-        <div
-          className={clsx(
-            'truncate text-[15px] sm:text-sm leading-snug',
-            item.is_checked && 'line-through text-muted/70',
-          )}
-        >
+      <label className="min-h-11 min-w-8 flex items-center justify-center cursor-pointer">
+        <input type="checkbox" checked={item.is_checked} aria-label={item.text}
+          onChange={() => onToggle(item)} disabled={!canEdit}
+          className={clsx('appearance-none border border-muted/50 rounded-lg checked:bg-brand checked:border-brand cursor-pointer relative checked:after:absolute checked:after:inset-0 checked:after:grid checked:after:place-items-center checked:after:text-white checked:after:content-["✓"]',
+            focusMode ? 'size-7' : 'size-[22px]')} />
+      </label>
+      <button type="button" onClick={onTextClick} disabled={!canEdit}
+        className={clsx('flex-1 flex items-center gap-2 min-w-0 text-left min-h-11 self-stretch',
+          focusMode ? 'text-lg font-medium' : 'text-[15px] sm:text-base')}>
+        <span className={clsx('flex-1 min-w-0 [overflow-wrap:anywhere]', item.is_checked && 'line-through text-muted')}>
           {item.text}
-          {hasQtyOrUnit && (
-            <span className="text-muted">{qtyUnitLabel}</span>
-          )}
-        </div>
+        </span>
+        {hasQtyOrUnit && <span className="text-sm text-muted max-w-[40%] break-words">{qtyUnitLabel}</span>}
+        {canEdit && !focusMode && <ChevronRight className="text-muted/70 shrink-0" size={16} />}
       </button>
 
       {/* Chips — strict "render iff value set" rule. Order: assignee,
@@ -317,7 +274,7 @@ export function SortableItem({
           {formatTaskDue(item.due_at)}
         </span>
       )}
-      {CategoryIcon && item.category && (
+      {!grouped && !focusMode && CategoryIcon && item.category && (
         // Wrap in a span so the native `title` tooltip surfaces the
         // category name on hover/long-press without an extra label
         // node in the row.
@@ -397,6 +354,7 @@ export function SortableItem({
       {canEdit && listType && (
         <ItemSheet
           open={sheetOpen}
+          allowRetry={grouped && !item.is_checked}
           item={item}
           listType={listType}
           canEdit={canEdit}

@@ -22,7 +22,8 @@ import { useListWebSocket } from '@/hooks/useListWebSocket';
 import { LiveIndicator } from '@/components/LiveIndicator';
 import { useConfirm, usePrompt } from '@/components/Dialogs';
 import { BackLink } from '@/components/BackLink';
-import { IconAction } from '@/components/IconAction';
+import { ActionMenu, type ActionMenuItem } from '@/components/ActionMenu';
+import { useListFocus } from '@/components/lists/useListFocus';
 import { SaveIndicator, useSaveIndicator } from '@/components/SaveIndicator';
 import { invalidateOverview, useResourceQuery } from '@/hooks/useOverviewQuery';
 import { formatPreview, hasParse, parseItem } from '@/utils/parseItemInput';
@@ -33,13 +34,12 @@ import {
   PinOff,
   RotateCcw,
   BookmarkPlus,
-  Trash2,
+  Brush, Plus, CircleHelp, Minimize2, ListChecks,
   Settings,
   Sparkles,
   MoreHorizontal,
   Loader2,
-  Eye,
-  EyeOff,
+  ChevronDown,
   ShoppingCart,
 } from 'lucide-react';
 import { AiSuggestionModal } from '@/components/AiSuggestionModal';
@@ -48,15 +48,22 @@ import { PicnicCartModal } from '@/components/lists/PicnicCartModal';
 import { Combine } from 'lucide-react';
 import { categoryIconMapForType } from '@/data/listCategories';
 
-const PENDING_LABEL = 'Wird kategorisiert…';
+const PENDING_LABEL = 'Ohne Kategorie';
 
 export function ListDetailPage() {
+  return <ListDetail key={useParams().id} />;
+}
+
+function ListDetail() {
+  const [focusMode, setFocusMode] = useListFocus();
+  const [clearing, setClearing] = useState<Set<number>>(new Set());
   const { id } = useParams();
   const listId = Number(id);
   const nav = useNavigate();
 
   const [list, setList] = useState<ListSummary | null>(null);
-  const [items, setItems] = useState<ListItem[]>([]);
+  const [allItems, setItems] = useState<ListItem[]>([]);
+  const items = useMemo(() => allItems.filter((i) => !clearing.has(i.id)), [allItems, clearing]);
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState('');
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -100,9 +107,9 @@ export function ListDetailPage() {
   const hideStorageKey = `lyst:list:${listId}:hide-checked`;
   const [hideChecked, setHideChecked] = useState<boolean>(() => {
     try {
-      return localStorage.getItem(hideStorageKey) === '1';
+      return localStorage.getItem(hideStorageKey) !== '0';
     } catch {
-      return false;
+      return true;
     }
   });
   const toggleHideChecked = () => {
@@ -120,8 +127,8 @@ export function ListDetailPage() {
   // `items` array (onDragEnd looks items up by id), so hiding checked
   // rows never disturbs positions.
   const visibleItems = useMemo(
-    () => (hideChecked ? items.filter((i) => !i.is_checked) : items),
-    [hideChecked, items],
+    () => items.filter((i) => !i.is_checked),
+    [items],
   );
 
   // Users we can assign a task to (owner + collaborators). Loaded
@@ -193,6 +200,7 @@ export function ListDetailPage() {
     if (!taskId || items.length === 0) return;
     const id = Number(taskId);
     if (!Number.isFinite(id)) return;
+    if (hideChecked && items.some(i => i.id === id && i.is_checked)) { setHideChecked(false); return; }
     const node = document.querySelector<HTMLElement>(
       `[data-list-item-id="${id}"]`,
     );
@@ -205,7 +213,7 @@ export function ListDetailPage() {
     setParams(params, { replace: true });
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items.length, params.get('task')]);
+  }, [items.length, hideChecked, params.get('task')]);
 
   // Live collab — receive remote changes (skipped for messages we caused
   // ourselves: backend filters by X-Client-Id header). Polling fallback
@@ -218,15 +226,26 @@ export function ListDetailPage() {
     }
   }, [listId]);
 
-  // Bulk-categorize progress. The Settings panel triggers a backend run and
-  // tells us how many items are queued; we then count items flipping from
-  // null→category via the existing item_updated WebSocket events.
   const [catTotal, setCatTotal] = useState(0);
-  const [catDone, setCatDone] = useState(0);
-  const onCategorizationStarted = (queued: number) => {
-    setCatTotal(queued);
-    setCatDone(0);
+  const onCategorizationStarted = (queued: number) => setCatTotal(queued);
+  const retryCategories = async () => {
+    try {
+      const result = await ListsApi.categorize(listId);
+      if (result.queued) onCategorizationStarted(result.queued);
+      else await refreshItems();
+    } catch (e) {
+      toast.error(getApiError(e));
+    }
   };
+  useEffect(() => {
+    if (!catTotal) return;
+    // A client may miss the completion event during a reconnect.
+    const timer = window.setTimeout(() => {
+      setCatTotal(0);
+      void refreshItems();
+    }, 35000);
+    return () => window.clearTimeout(timer);
+  }, [catTotal, refreshItems]);
 
   const wsConnected = useListWebSocket(listId, {
     onMessage: (msg) => {
@@ -237,17 +256,17 @@ export function ListDetailPage() {
           );
           break;
         case 'item_updated':
-          setItems((cur) =>
-            cur.map((i) => {
-              if (i.id !== msg.payload.id) return i;
-              // Count progress: prior was uncategorized, new has a category.
-              if ((i.category ?? null) === null && (msg.payload.category ?? null) !== null) {
-                setCatDone((d) => d + 1);
-              }
-              return msg.payload;
-            }),
-          );
+          setItems((cur) => cur.map((i) => i.id === msg.payload.id ? msg.payload : i));
           break;
+        case 'categorization_finished':
+          setCatTotal(0);
+          void refreshItems();
+          break;
+        case 'items_removed': {
+          const removed = new Set(msg.payload);
+          setItems((cur) => cur.filter((i) => !removed.has(i.id)));
+          break;
+        }
         case 'item_deleted':
           setItems((cur) => cur.filter((i) => i.id !== msg.payload.id));
           break;
@@ -282,7 +301,7 @@ export function ListDetailPage() {
     } as { quantity?: number; unit?: string };
     try {
       const it = await ItemsApi.create(listId, itemText, extras);
-      setItems((cur) => [...cur, it]);
+      setItems((cur) => cur.some(i => i.id === it.id) ? cur : [...cur, it]);
       setText('');
       save.signalSaved();
     } catch (err) {
@@ -361,6 +380,7 @@ export function ListDetailPage() {
           payload: patch as any,
         });
       } else {
+        void refreshItems();
         save.signalError(() => update(item, patch));
         toast.error(getApiError(e));
       }
@@ -544,112 +564,111 @@ export function ListDetailPage() {
     }
   };
 
+  const clearItems = async (checkedOnly: boolean) => {
+    const ids = items.filter(i => !checkedOnly || i.is_checked).map(i => i.id);
+    if (!navigator.onLine || ids.some(id => id < 0)) {
+      toast.info('Bitte warte, bis die Liste wieder synchronisiert ist.');
+      return;
+    }
+    const label = checkedOnly ? 'Erledigte entfernen' : 'Liste leeren';
+    if (!ids.length || clearing.size || !(await confirmDialog({
+      title: label + '?',
+      message: checkedOnly
+        ? `${ids.length} erledigte Einträge werden für alle entfernt. Offene Einträge bleiben erhalten.`
+        : `Alle ${ids.length} Einträge aus „${list?.title}“ werden für alle entfernt. Die Liste und ihre Freigaben bleiben erhalten.`,
+      variant: 'danger', confirmLabel: label,
+    }))) return;
+    // Like swipe deletion, keep the originals intact during the undo window.
+    // The timer survives navigation. A refresh warns before dropping the request.
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
+    window.addEventListener('beforeunload', warn);
+    setClearing(new Set(ids));
+    const timer = window.setTimeout(async () => {
+      try {
+        const removed = new Set(await ItemsApi.clear(listId, ids, checkedOnly));
+        setItems(cur => cur.filter(it => !removed.has(it.id)));
+        invalidateOverview('lists');
+        invalidateOverview('dashboard');
+        invalidateOverview('tasks');
+      } catch (e) {
+        toast.error(getApiError(e));
+      } finally {
+        window.removeEventListener('beforeunload', warn);
+        setClearing(new Set());
+        invalidateOverview(`list-detail:${listId}`);
+      }
+    }, 6000);
+    toast.action(checkedOnly ? 'Erledigte entfernt' : 'Liste geleert', 'Rückgängig', () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('beforeunload', warn);
+      setClearing(new Set());
+    }, { durationMs: 5800 });
+  };
+
   if (loading || !list) return <div className="text-muted/70">Lade…</div>;
 
-  const checkedCount = items.filter((i) => i.is_checked).length;
+  const checked = items.filter(i => i.is_checked);
+  const checkedCount = checked.length;
   const pct = items.length ? Math.round((checkedCount / items.length) * 100) : 0;
+  const group = isShopping ? 'Einkauf' : 'Einträge';
+  const actions: ActionMenuItem[] = [];
+  if (canEdit && (isShopping || list.type === 'PACKING'))
+    actions.push({ group, label: 'Fehlt was?', icon: Sparkles, run: () => setMissingOpen(true) });
+  if (canEdit && items.length >= 2)
+    actions.push({ group, label: 'Doppelte zusammenfassen', icon: Combine, run: () => setMergeOpen(true) });
+  if (isShopping && picnicConfigured)
+    actions.push({ group, label: 'Zu Picnic', icon: ShoppingCart, run: () => setPicnicOpen(true) });
+  if (canEdit && checkedCount)
+    actions.push({ group: 'Aufräumen', label: 'Alle Häkchen entfernen', icon: RotateCcw, run: reset });
+  if (canEdit && items.length && !clearing.size)
+    actions.push({ group: 'Aufräumen', label: 'Liste leeren …', icon: Brush, danger: true, run: () => clearItems(false) });
+  actions.push({ group: 'Liste', label: list.is_pinned ? 'Von „Heute“ lösen' : 'Auf „Heute“ anheften',
+    icon: list.is_pinned ? PinOff : Pin, run: togglePin });
+  if (list.is_owner) actions.push(
+    { group: 'Liste', label: 'Als Vorlage speichern', icon: BookmarkPlus, run: saveAsTemplate },
+    { group: 'Liste', label: 'Listeneinstellungen', icon: Settings, run: () => setSettingsOpen(true) },
+  );
+  const showBasket = isShopping && (!list.icon || ['🛒', '🛍️'].includes(list.icon));
+  const FocusIcon = focusMode ? Minimize2 : isShopping ? ShoppingCart : ListChecks;
 
   return (
-    <div className="space-y-6">
-      <div
-        className="card p-6"
-        style={{ borderTopColor: list.color || '#00c896', borderTopWidth: 4 }}
-      >
-        <div className="mb-3">
-          <BackLink to="/" label="zu Listen" />
-        </div>
-        <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3 min-w-0">
-            {list.icon && <span className="text-3xl">{list.icon}</span>}
-            <div className="min-w-0">
-              <div className="flex items-center gap-3 flex-wrap">
-                <h1 className="text-2xl font-semibold truncate">{list.title}</h1>
-                <LiveIndicator connected={wsConnected} />
-                <SaveIndicator state={save.state} onRetry={save.retry} />
-              </div>
-              {!list.is_owner && (
-                <div className="text-xs text-muted">
-                  geteilt – {list.permission === 'EDIT' ? 'Bearbeiten erlaubt' : 'nur Lesen'}
-                </div>
-              )}
-              {list.description && (
-                <div className="text-sm text-muted mt-1">{list.description}</div>
-              )}
+    <div className={focusMode ? 'max-w-[680px] mx-auto list-focus' : 'max-w-[888px] mx-auto'}>
+      {!focusMode && <div className="flex items-center justify-between mb-3">
+        <BackLink to="/" label="zu Listen" />
+        <div className="flex gap-2"><SaveIndicator state={save.state} onRetry={save.retry} />
+          <LiveIndicator connected={wsConnected} /></div>
+      </div>}
+      <div className={`flex items-center gap-3 sm:gap-4 ${focusMode ? 'sticky top-0 z-20 py-3 bg-page mb-2' : 'flex-wrap mb-5'}`}>
+        {!focusMode && (showBasket
+          ? <img src="/list-basket.svg" alt="" className="w-16 sm:w-28 -rotate-6" />
+          : <span className="text-4xl sm:text-6xl">{list.icon || (list.type === 'PACKING' ? '🧳' : '📋')}</span>)}
+        <div className="min-w-0 flex-1">
+          <h1 className={`font-bold tracking-[-0.045em] break-words leading-tight ${focusMode ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-4xl'}`}>{list.title}</h1>
+          <div className="flex items-center gap-2 sm:gap-3 mt-2 text-xs sm:text-sm text-muted flex-wrap">
+            <strong className="text-brand">{visibleItems.length ? visibleItems.length + ' offen' : items.length ? 'Alles erledigt' : 'Liste leer'}</strong>
+            <div className="w-14 sm:w-28 h-1.5 rounded-full bg-line overflow-hidden">
+              <div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%`, backgroundColor: list.color || undefined }} />
             </div>
+            <span>{checkedCount} von {items.length} erledigt</span>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            <IconAction
-              label={list.is_pinned ? 'Von „Heute" lösen' : 'Auf „Heute" anheften'}
-              icon={list.is_pinned ? PinOff : Pin}
-              onClick={togglePin}
-              variant={list.is_pinned ? 'primary' : 'default'}
-            />
-            {canEdit && (
-              <IconAction
-                label="Mehrere hinzufügen"
-                icon={ListPlus}
-                onClick={() => setBulkOpen(true)}
-              />
-            )}
-            {canEdit && (list.type === 'SHOPPING' || list.type === 'PACKING') && (
-              <IconAction
-                label="Fehlt was? (KI)"
-                icon={Sparkles}
-                onClick={() => setMissingOpen(true)}
-              />
-            )}
-            {canEdit && items.length >= 2 && (
-              <IconAction
-                label="Doppelte zusammenfassen"
-                icon={Combine}
-                onClick={() => setMergeOpen(true)}
-              />
-            )}
-            {isShopping && picnicConfigured && (
-              <IconAction label="Zu Picnic" icon={ShoppingCart} onClick={() => setPicnicOpen(true)} />
-            )}
-            {canEdit && (
-              <IconAction label="Zurücksetzen" icon={RotateCcw} onClick={reset} />
-            )}
-            {list.is_owner && (
-              <IconAction label="Als Vorlage" icon={BookmarkPlus} onClick={saveAsTemplate} />
-            )}
-            {list.is_owner && (
-              <IconAction
-                label="Löschen"
-                icon={Trash2}
-                onClick={removeList}
-                variant="danger"
-              />
-            )}
-            {list.is_owner && (
-              <IconAction
-                label="Einstellungen"
-                icon={Settings}
-                onClick={() => setSettingsOpen(true)}
-              />
-            )}
-          </div>
+          {!focusMode && !list.is_owner && <div className="text-xs text-muted mt-1">Geteilt · {canEdit ? 'Bearbeiten erlaubt' : 'Nur Lesen'}</div>}
+          {!focusMode && list.description && <div className="text-sm text-muted mt-1 break-words">{list.description}</div>}
         </div>
-        <div className="mt-4">
-          <div className="flex items-center justify-between text-sm text-muted mb-1">
-            <span>Fortschritt</span>
-            <span>{checkedCount} / {items.length}</span>
-          </div>
-          <div className="h-2 rounded-full bg-page overflow-hidden">
-            <div
-              className="h-full transition-all"
-              style={{ width: `${pct}%`, background: list.color || '#00c896' }}
-            />
-          </div>
+        <div className={`flex items-center gap-2 ${!focusMode && canEdit ? 'w-full sm:w-auto' : ''}`}>
+          {canEdit && <button className="btn-primary min-h-11 flex-1 text-sm !rounded-xl" onClick={() => {
+            setFocusMode(!focusMode);
+            window.scrollTo(0, 0);
+          }}><FocusIcon size={18} />{focusMode ? 'Fertig' : isShopping ? 'Einkaufen' : 'Abhaken'}</button>}
+          {!focusMode && <div className="bg-surface rounded-ctl"><ActionMenu label="Listenmenü" items={actions} /></div>}
         </div>
       </div>
 
-      {canEdit && (
-        <form onSubmit={addItem} className="space-y-1">
-          <div className="flex gap-2">
+      {canEdit && !focusMode && (
+        <form onSubmit={addItem} className="space-y-1 mb-4 sm:mb-5">
+          <div className="card !rounded-2xl flex items-center gap-2 p-1.5 pl-4 focus-within:border-brand">
             <input
-              className="input flex-1"
+              className="flex-1 min-w-0 bg-transparent outline-none text-base placeholder:text-muted"
+              aria-label="Eintrag hinzufügen"
               placeholder={addItemPlaceholder(list.type)}
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -666,35 +685,26 @@ export function ListDetailPage() {
               inputMode="text"
               enterKeyHint="done"
             />
-            <button className="btn-primary" type="submit" disabled={!text.trim()}>
-              Hinzufügen
-            </button>
+            {text.trim() ? (
+              <button key="add" className="btn-primary text-sm" type="submit" aria-label="Hinzufügen">
+                <Plus size={19} /><span className="hidden sm:inline">Hinzufügen</span>
+              </button>
+            ) : (
+              <button key="bulk" className="btn bg-brand-50 text-brand text-sm min-h-10" type="button"
+                aria-label="Mehrere hinzufügen" onClick={() => setBulkOpen(true)}>
+                <ListPlus size={19} /><span className="hidden sm:inline">Mehrere</span>
+              </button>
+            )}
           </div>
           <ParsePreview raw={text} />
         </form>
       )}
 
-      {catTotal > 0 && catDone < catTotal && (
-        <div className="card p-3 flex items-center gap-3">
-          <Loader2 size={16} className="animate-spin text-brand shrink-0" />
-          <div className="flex-1 min-w-0">
-            <div className="text-sm">
-              Kategorisiere{' '}
-              <span className="tabular-nums font-medium">
-                {catDone} / {catTotal}
-              </span>
-            </div>
-            <div className="h-1 mt-1 bg-line rounded-full overflow-hidden">
-              <div
-                className="h-full bg-brand transition-all"
-                style={{ width: `${Math.min(100, (catDone / catTotal) * 100)}%` }}
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      {catTotal > 0 && <div className="flex items-center gap-2 text-sm text-muted mb-3" role="status">
+        <Loader2 className="animate-spin" size={16} />Kategorien werden zugeordnet …
+      </div>}
 
-      <div className="card p-3 sm:p-4">
+      <div className="card !rounded-2xl px-3 sm:px-6 py-2">
         {items.length === 0 ? (
           <div className="text-center text-muted/70 py-8">Noch keine Einträge.</div>
         ) : visibleItems.length === 0 ? (
@@ -709,6 +719,8 @@ export function ListDetailPage() {
           // by the recipe merge / single-recipe copy are created with
           // categorization_mode=MANUAL, so their aisle sections render here.
           <CategoryGroupedList
+            focusMode={focusMode}
+            retry={catTotal ? undefined : retryCategories}
             items={visibleItems}
             canEdit={canEdit}
             listType={list.type}
@@ -722,11 +734,12 @@ export function ListDetailPage() {
         ) : (
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
             <SortableContext items={visibleItems.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-              <div className="space-y-1.5">
+              <div className="space-y-0">
                 {visibleItems.map((it) => (
                   <SortableItem
                     key={it.id}
                     item={it}
+                    focusMode={focusMode}
                     canEdit={canEdit}
                     listType={list.type}
                     onToggle={toggle}
@@ -741,26 +754,31 @@ export function ListDetailPage() {
           </DndContext>
         )}
 
-        {/* Subtle footer toggle — only when there's something checked to
-            hide. Tap to collapse/expand the done items. */}
-        {checkedCount > 0 && (
-          <button
-            type="button"
-            onClick={toggleHideChecked}
-            className="mt-3 w-full flex items-center justify-center gap-1.5 text-xs text-muted/70 hover:text-ink transition"
-          >
-            {hideChecked ? <Eye size={13} /> : <EyeOff size={13} />}
-            <span>
-              {checkedCount} erledigte{' '}
-              {hideChecked ? 'anzeigen' : 'ausblenden'}
-            </span>
-          </button>
-        )}
       </div>
+      {checkedCount > 0 && (
+        <>
+          <div className="flex items-center justify-between text-muted text-sm py-2 flex-wrap">
+            <button onClick={toggleHideChecked} aria-expanded={!hideChecked} className="flex gap-1 items-center min-h-11">
+              {hideChecked ? <ChevronRight size={17} /> : <ChevronDown size={17} />} Erledigt ({checkedCount})
+            </button>
+            {canEdit && !focusMode && !clearing.size && (
+              <button onClick={() => clearItems(true)} className="flex items-center gap-1 min-h-11 hover:text-danger">
+                <Brush size={16} /> Erledigte entfernen
+              </button>
+            )}
+          </div>
+          {!hideChecked && <div className="card !rounded-2xl px-3 sm:px-6 py-2">
+            {checked.map(it => <SortableItem key={it.id} item={it} grouped focusMode={focusMode}
+              canEdit={canEdit} listType={list.type} onToggle={toggle} onUpdate={update}
+              onDelete={del} onSwipeDelete={softDelete} assignableUsers={assignableUsers} />)}
+          </div>}
+        </>
+      )}
 
       {list.is_owner && (
         <ListSettingsPanel
           open={settingsOpen}
+          onRemove={() => { setSettingsOpen(false); void removeList(); }}
           list={list}
           onClose={() => setSettingsOpen(false)}
           onListUpdate={(p) => setList((cur) => (cur ? { ...cur, ...p } : cur))}
@@ -799,7 +817,7 @@ export function ListDetailPage() {
               listId,
               picked.map((p) => ({ text: p.text })),
             );
-            setItems((cur) => [...cur, ...created]);
+            setItems((cur) => [...cur, ...created.filter(it => !cur.some(i => i.id === it.id))]);
             setMissingOpen(false);
             toast.success(`${created.length} Vorschläge hinzugefügt`);
           } catch (e) {
@@ -829,7 +847,7 @@ export function ListDetailPage() {
           if (items.length === 0) return;
           try {
             const created = await ItemsApi.bulkStructured(listId, items);
-            setItems((cur) => [...cur, ...created]);
+            setItems((cur) => [...cur, ...created.filter(it => !cur.some(i => i.id === it.id))]);
             setBulkOpen(false);
           } catch (e) {
             toast.error(getApiError(e));
@@ -859,7 +877,18 @@ function ParsePreview({ raw }: { raw: string }) {
 
 // ---------- Category-grouped item list (read-only DnD, sort by category) ----------
 
+function categoryTone(label: string) {
+  switch (label) {
+    case 'Obst & Gemüse': return 'bg-green-100 text-green-800';
+    case 'Backwaren': case 'Trockenwaren': return 'bg-amber-100 text-amber-800';
+    case 'Fleisch & Fisch': case 'Süßes': return 'bg-rose-100 text-rose-800';
+    case 'Ohne Kategorie': case 'Sonstiges': return 'bg-page text-muted';
+    default: return 'bg-brand-50 text-brand-700';
+  }
+}
+
 function CategoryGroupedList({
+  focusMode, retry,
   items,
   canEdit,
   listType,
@@ -870,6 +899,8 @@ function CategoryGroupedList({
   onSwipeDelete,
   assignableUsers,
 }: {
+  focusMode: boolean;
+  retry?: () => void;
   items: ListItem[];
   canEdit: boolean;
   listType: ListType;
@@ -939,39 +970,34 @@ function CategoryGroupedList({
   return (
     <div className="space-y-3">
       {sections.map((s) => {
-        const Icon = s.pending ? Loader2 : iconMap[s.label] ?? MoreHorizontal;
+        const Icon = s.pending ? CircleHelp : iconMap[s.label] ?? MoreHorizontal;
         const isCollapsed = collapsed.has(s.label);
         return (
           <div key={s.label}>
-            <button
-              type="button"
-              onClick={() => toggleSection(s.label)}
-              className="w-full flex items-center gap-1.5 px-1 mb-1 text-xs text-muted hover:text-ink transition"
-              aria-expanded={!isCollapsed}
-              aria-controls={`cat-${s.label}`}
-            >
-              {/* Chevron — rotates 90° when expanded. CSS transition
-                  is fine; the user feels the toggle without an extra
-                  animation library. */}
-              <span
-                aria-hidden
-                className="inline-flex items-center justify-center transition-transform duration-150"
-                style={{ transform: isCollapsed ? 'rotate(0deg)' : 'rotate(90deg)' }}
-              >
-                <ChevronRight size={12} />
-              </span>
-              <Icon size={14} className={s.pending ? 'animate-spin' : ''} />
-              <span>{s.label}</span>
-              <span className="text-muted/60 tabular-nums">· {s.items.length}</span>
-            </button>
+            <div className="flex items-center gap-2 pt-1 pb-1">
+              <button type="button" onClick={() => toggleSection(s.label)}
+                className="flex-1 flex items-center gap-2 sm:gap-3 min-h-11 font-semibold tracking-tight text-left"
+                aria-expanded={!isCollapsed} aria-controls={`cat-${s.label}`}>
+                <span className={`grid place-items-center size-9 rounded-xl shrink-0 ${categoryTone(s.label)}`}>
+                  <Icon size={19} />
+                </span>
+                {s.label}
+                <span className="text-muted font-normal text-sm tabular-nums">{s.items.length}</span>
+                <ChevronRight size={17} className={`ml-auto text-muted transition-transform ${isCollapsed ? '' : 'rotate-90'}`} />
+              </button>
+              {s.pending && canEdit && !focusMode && retry &&
+                <button className="text-brand text-sm min-h-11" onClick={retry}>Zuordnen</button>}
+            </div>
             {!isCollapsed && (
-              <div id={`cat-${s.label}`} className="space-y-1.5">
+              <div id={`cat-${s.label}`} className="space-y-0">
                 {s.items.map((it) => (
                   <SortableItem
                     key={it.id}
                     item={it}
                     canEdit={canEdit}
                     listType={listType}
+                    focusMode={focusMode}
+                    grouped
                     onToggle={onToggle}
                     onUpdate={onUpdate}
                     onDelete={onDelete}
@@ -1040,11 +1066,11 @@ function BulkModal({
 function addItemPlaceholder(t: ListType): string {
   switch (t) {
     case 'SHOPPING':
-      return 'Eintrag hinzufügen, z. B. „200g Käse"…';
+      return 'Artikel hinzufügen …';
     case 'PACKING':
-      return 'Eintrag hinzufügen, z. B. „Wanderschuhe"…';
+      return 'Eintrag hinzufügen …';
     case 'CHECKLIST':
-      return 'Aufgabe hinzufügen, z. B. „Tickets buchen"…';
+      return 'Aufgabe hinzufügen …';
     case 'CUSTOM':
     default:
       return 'Eintrag hinzufügen…';
