@@ -1,4 +1,5 @@
 import { api } from './client';
+import { useAuthStore } from '@/store/auth';
 import type {
   AdminUser,
   AggregatedTask,
@@ -166,7 +167,10 @@ export const AdminApi = {
 
 export const ListsApi = {
   list: () => api.get<{ data: ListSummary[] }>('/lists').then(unwrap),
-  templates: () => api.get<{ data: ListSummary[] }>('/lists/templates').then(unwrap),
+  overview: (templates = false) =>
+    api.get<{ data: ListSummary[] }>(templates ? '/lists/templates' : '/lists', {
+      params: { preview: true, scope: useAuthStore.getState().userId },
+    }).then(unwrap),
   get: (id: number) => api.get<{ data: ListSummary }>(`/lists/${id}`).then(unwrap),
   create: (payload: { title: string; type: ListType; description?: string; color?: string; icon?: string }) =>
     api.post<{ data: ListSummary }>('/lists', payload).then(unwrap),
@@ -179,6 +183,7 @@ export const ListsApi = {
       icon: string;
       type: ListType;
       categorization_mode: CategorizationMode;
+      template_name: string;
     }>,
   ) => api.patch<{ data: ListSummary }>(`/lists/${id}`, payload).then(unwrap),
   categorize: (id: number, force = false) =>

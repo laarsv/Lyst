@@ -1,0 +1,56 @@
+.list-overview .tile-control {
+  @apply bg-surface rounded-xl border border-line text-muted h-11 min-w-11 inline-flex items-center gap-2 justify-center md:px-3 text-sm font-medium hover:text-brand;
+}
+.list-overview .list-tile {
+  @apply relative min-w-0 flex flex-col rounded-[21px] transition-shadow hover:shadow-md;
+}
+.list-tile .tile-image {
+  @apply relative rounded-t-[20px] overflow-hidden;
+  aspect-ratio: 340 / 164;
+}
+.list-tile .tile-image img { @apply size-full object-cover; }
+.list-tile .tile-pin {
+  @apply absolute left-4 top-4 grid place-items-center size-8 rounded-full bg-white/80 text-blue-700 rotate-[25deg];
+}
+.list-tile .tile-menu { @apply absolute top-3 right-3 z-10; }
+.list-tile .tile-menu:has([aria-expanded=true]) { @apply z-20; }
+.list-tile .tile-info { @apply px-5 pt-5 min-w-0; }
+.list-tile .tile-title {
+  @apply flex items-center justify-between gap-1 text-left w-full text-[21px] font-bold tracking-[-0.04em] mt-1.5 leading-tight hover:text-brand;
+  overflow-wrap: anywhere;
+}
+/* Stretch the main link over empty areas while keeping menu and entries clickable. */
+.list-tile .tile-title::after { content: ''; position: absolute; inset: 0; border-radius: 20px; }
+.list-tile .tile-stats { @apply flex flex-wrap items-center justify-between gap-1 text-[13px] text-muted mt-3.5 mb-2; }
+.list-tile .tile-preview { @apply flex-1 min-w-0 mx-5 mt-4; }
+.list-tile .tile-row {
+  @apply flex items-center w-full gap-2.5 text-sm text-left border-b border-dashed border-line min-h-[45px];
+}
+.list-tile button.tile-row { @apply relative hover:text-brand; }
+.list-tile button.tile-row:hover i { @apply border-brand bg-brand-50; }
+.list-tile .tile-footer {
+  @apply mx-5 mt-1.5 mb-2 flex items-center justify-between text-muted text-[13px] font-medium;
+}
+.list-tile .tile-footer > * { @apply relative inline-flex gap-1.5 items-center min-h-11 hover:text-brand; }
+.list-tile .tile-footer button { @apply text-brand; }
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .list-tile .tile-info { @apply px-4; }
+  .list-tile .tile-title { @apply text-lg; }
+  .list-tile .tile-preview, .list-tile .tile-footer { @apply mx-4; }
+}
+@media (max-width: 767.98px) {
+  .list-overview .list-tile {
+    @apply grid gap-x-3 px-3 pt-3 pb-0.5 rounded-[18px];
+    grid-template-columns: min(27vw, 106px) minmax(0, 1fr);
+  }
+  .list-tile .tile-image { @apply rounded-[13px] self-center w-full; aspect-ratio: 106 / 98; }
+  .list-tile .tile-menu { @apply top-1 right-1; }
+  .list-tile .tile-info { @apply self-center p-0; }
+  .list-tile .tile-pin { @apply left-1 top-1 size-6; }
+  .list-tile .tile-title { @apply text-lg mt-1 leading-tight; }
+  .list-tile .tile-stats { @apply text-xs mt-2 mb-1.5; }
+  .list-tile .tile-preview { @apply col-span-full mx-0 mt-2; }
+  .list-tile .tile-row { @apply min-h-[42px]; }
+  .list-tile .tile-footer { @apply col-span-full m-0; }
+}

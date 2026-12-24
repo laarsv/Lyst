@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState, useId} from 'react';
-import { AiListsApi, ListsApi } from '@/api/endpoints';
+import { useEffect, useRef, useState, useId} from 'react';
+import { AiListsApi, ItemsApi, ListsApi } from '@/api/endpoints';
 import { useOverviewQuery } from '@/hooks/useOverviewQuery';
-import type { ListSummary, ListType } from '@/types';
+import type { ListItem, ListSummary, ListType } from '@/types';
 import { Modal } from '@/components/Modal';
-import { ListCard } from '@/components/lists/ListCard';
+import { isShared, ListCard } from '@/components/lists/ListCard';
 import { toast } from '@/components/Toast';
 import { getApiError } from '@/api/client';
 import { useNavigate } from 'react-router-dom';
@@ -11,78 +11,79 @@ import { DEFAULT_PRESET_FOR_TYPE, LIST_TYPES as TYPES } from '@/data/presets';
 import { CreateListModal } from '@/components/lists/CreateListModal';
 import { CardGridSkeleton, LoadingAnnouncement } from '@/components/Skeleton';
 import { useConfirm } from '@/components/Dialogs';
-import { Loader2, Sparkles, Trash2 } from 'lucide-react';
+import { ActionMenu } from '@/components/ActionMenu';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { parseItem } from '@/utils/parseItemInput';
+import '@/styles/listOverview.css';
+import { Loader2, Sparkles, Plus, FilePlus2, LayoutTemplate, Search, X, SlidersHorizontal, Check, ListFilter, Users } from 'lucide-react';
 import type { AiGeneratedList } from '@/types';
 
 type Mode = 'lists' | 'templates';
+type Filter = ListType | 'ALL' | 'SHARED';
 
-export function DashboardPage() {
-  const [mode, setMode] = useState<Mode>('lists');
-  const [lists, setLists] = useState<ListSummary[]>([]);
-  const [templates, setTemplates] = useState<ListSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [templatesLoaded, setTemplatesLoaded] = useState(false);
-  const [q, setQ] = useState('');
-  const [filter, setFilter] = useState<ListType | 'ALL'>('ALL');
-  const [createOpen, setCreateOpen] = useState(false);
-  const [aiGenOpen, setAiGenOpen] = useState(false);
-  const nav = useNavigate();
-  const confirmDialog = useConfirm();
-
-  // Network-first lists fetch — also fires on focus + on
-  // invalidateOverview('lists') from list-detail mutations.
-  useOverviewQuery('lists', async () => {
+function useCards(mode: Mode) {
+  const [rows, setRows] = useState<ListSummary[] | null>(null);
+  const [error, setError] = useState('');
+  const version = useRef(0);
+  const refresh = useOverviewQuery(mode, async () => {
+    const request = ++version.current;
     try {
-      setLists(await ListsApi.list());
+      const result = await ListsApi.overview(mode === 'templates');
+      if (request === version.current) {
+        setRows(result);
+        setError('');
+      }
     } catch (e) {
-      toast.error(getApiError(e));
-    } finally {
-      setLoading(false);
+      if (request === version.current) setError(getApiError(e));
     }
   });
+  return { rows, refresh, error };
+}
 
-  // Templates ride a separate key so switching segments doesn't refetch
-  // the wrong set, and so a "duplicate template" mutation can refresh
-  // just the templates list.
-  useOverviewQuery(
-    `templates:${mode === 'templates' ? 'on' : 'off'}`,
-    async () => {
-      // Lazy: only fetch when the segment is actually visible. Once the
-      // user opens it the first time we keep refreshing on subsequent
-      // mounts/focuses — that's the network-first contract.
-      if (mode !== 'templates') return;
-      try {
-        setTemplates(await ListsApi.templates());
-        setTemplatesLoaded(true);
-      } catch (e) {
-        toast.error(getApiError(e));
-      }
-    },
+export function DashboardPage() {
+  const lists = useCards('lists');
+  const templates = useCards('templates');
+  const [mode, setMode] = useState<Mode>('lists');
+  const [q, setQ] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [filter, setFilter] = useState<Filter>('ALL');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [aiGenOpen, setAiGenOpen] = useState(false);
+  const [preview, setPreview] = useState<ListSummary | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [adding, setAdding] = useState<ListSummary | null>(null);
+  const mobile = useMediaQuery('(max-width: 767.98px)');
+  const nav = useNavigate();
+  const confirmDialog = useConfirm();
+  const current = mode === 'lists' ? lists : templates;
+  const needle = q.trim().toLowerCase();
+  const filtered = current.rows?.filter(l =>
+    (filter === 'ALL' || (filter === 'SHARED' ? isShared(l) : filter === l.type)) &&
+    (l.template_name || l.title).toLowerCase().includes(needle)
   );
+  const filters: { v: Filter; label: string }[] = [
+    { v: 'ALL', label: 'Alle' }, ...TYPES,
+    ...(mode === 'lists' ? [{ v: 'SHARED' as const, label: 'Geteilt' }] : []),
+  ];
+  const changeMode = (next: Mode) => {
+    setMode(next);
+    setFilter('ALL');
+    setQ('');
+    setSearchOpen(false);
+  };
 
-  const filteredLists = useMemo(() => {
-    return lists
-      .filter((l) => (filter === 'ALL' ? true : l.type === filter))
-      .filter((l) => (q ? l.title.toLowerCase().includes(q.toLowerCase()) : true));
-  }, [lists, filter, q]);
-
-  const filteredTemplates = useMemo(() => {
-    if (!q) return templates;
-    const needle = q.toLowerCase();
-    return templates.filter(
-      (t) =>
-        (t.template_name ?? t.title).toLowerCase().includes(needle) ||
-        t.title.toLowerCase().includes(needle),
-    );
-  }, [templates, q]);
-
-  const useTemplate = async (t: ListSummary) => {
+  const createFromTemplate = async (t: ListSummary) => {
+    if (creating) return;
+    setCreating(true);
     try {
       const newList = await ListsApi.duplicate(t.id, { title: t.template_name || t.title });
       toast.success('Liste aus Vorlage erstellt');
       nav(`/lists/${newList.id}`);
     } catch (e) {
+      setPreview(null);
       toast.error(getApiError(e));
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -98,202 +99,151 @@ export function DashboardPage() {
       return;
     try {
       await ListsApi.remove(t.id);
-      setTemplates((cur) => cur.filter((x) => x.id !== t.id));
+      templates.refresh();
     } catch (e) {
       toast.error(getApiError(e));
     }
   };
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <h1 className="text-2xl font-semibold">
-          {mode === 'lists' ? 'Deine Listen' : 'Deine Vorlagen'}
-        </h1>
-        {mode === 'lists' && (
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setAiGenOpen(true)}
-              title="Liste mit KI generieren"
-              aria-label="Liste mit KI generieren"
-              className="size-10 inline-flex items-center justify-center rounded-ctl border border-line text-muted hover:text-brand-700 hover:bg-page transition"
-            >
-              <Sparkles size={18} />
-            </button>
-            <button className="btn-primary" onClick={() => setCreateOpen(true)}>
-              + Neue Liste
-            </button>
-          </div>
-        )}
+    <div className="list-overview">
+      <div className="flex items-center justify-between gap-1 mt-2 md:mt-4 mb-4 md:mb-6">
+        <h1 className="font-bold text-[clamp(23px,7vw,28px)] md:text-4xl tracking-[-0.05em]">Meine Listen</h1>
+        <ActionMenu triggerIcon={Plus} triggerLabel="Neue Liste"
+          triggerClassName="btn-primary !rounded-xl min-h-[42px] md:min-h-[45px] text-sm !px-3 md:!px-4 !font-semibold"
+          items={[
+            { label: 'Leere Liste', icon: FilePlus2, run: () => setCreateOpen(true) },
+            { label: 'Aus Vorlage', icon: LayoutTemplate, run: () => changeMode('templates') },
+            { label: 'Mit KI erstellen', icon: Sparkles, run: () => setAiGenOpen(true) },
+          ]} />
       </div>
-
-      {/* Mode toggle — replaces the old top-level "Vorlagen" nav tab. */}
-      <div className="inline-flex bg-surface border border-line rounded-xl p-1 mb-4 text-sm">
-        <SegmentButton active={mode === 'lists'} onClick={() => setMode('lists')}>
-          Listen
-        </SegmentButton>
-        <SegmentButton active={mode === 'templates'} onClick={() => setMode('templates')}>
-          Vorlagen
-        </SegmentButton>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 mb-6">
-        <input
-          className="input flex-1 min-w-[200px]"
-          placeholder={mode === 'lists' ? 'Liste suchen…' : 'Vorlage suchen…'}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        {/* Type filter chips only apply to lists — templates have a single
-            grid view, no need to filter by type. */}
-        {mode === 'lists' && (
-          <div className="flex gap-1 bg-surface border border-line rounded-xl p-1">
-            {(['ALL', ...TYPES.map((t) => t.v)] as const).map((t) => (
-              <button
-                key={t}
-                onClick={() => setFilter(t as any)}
-                className={`px-3 py-1.5 rounded-lg text-sm transition ${
-                  filter === t ? 'bg-surface shadow-sm font-medium' : 'text-muted'
-                }`}
-              >
-                {t === 'ALL' ? 'Alle' : TYPES.find((x) => x.v === t)?.label}
+      <div className="flex items-center gap-2 mb-4 md:mb-6">
+        {(!mobile || !searchOpen) && <>
+          <div className="flex rounded-[14px] p-[3px] md:p-1 bg-surface border border-line gap-0.5">
+            {(['lists', 'templates'] as const).map(key => (
+              <button key={key} aria-pressed={mode === key} onClick={() => changeMode(key)}
+                className={`min-h-[35px] px-2 md:px-3 rounded-[10px] text-[13px] md:text-sm font-medium ${mode === key ? 'bg-brand-50 text-brand-700' : 'text-muted hover:text-ink'}`}>
+                {key === 'lists' ? 'Listen' : 'Vorlagen'}
+                <span className="ml-1.5 text-xs opacity-80 max-[370px]:hidden">{(key === 'lists' ? lists : templates).rows?.length}</span>
               </button>
             ))}
           </div>
+          <div className="flex-1" />
+        </>}
+        {(!mobile || searchOpen) && (
+          <label className="flex items-center gap-2 bg-surface border border-line rounded-xl h-11 px-3 text-muted focus-within:border-brand flex-1 md:flex-none min-w-0">
+            <Search size={18} className="shrink-0" />
+            <input type="search" autoFocus={mobile} aria-label="Suche" value={q}
+              placeholder={mode === 'lists' ? 'Listen suchen …' : 'Vorlagen suchen …'}
+              onChange={e => setQ(e.target.value)}
+              className="min-w-0 w-full md:w-40 text-base md:text-sm text-ink bg-transparent outline-none" />
+          </label>
         )}
+        {mobile && <button className="tile-control" aria-label={searchOpen ? 'Suche schließen' : 'Suche öffnen'}
+          onClick={() => { setQ(''); setSearchOpen(!searchOpen); }}>
+          {searchOpen ? <X size={19} /> : <Search size={19} />}
+        </button>}
+        <ActionMenu triggerIcon={SlidersHorizontal} label="Filtern"
+          triggerLabel={mobile ? undefined : filter === 'ALL' ? 'Filter' : filters.find(f => f.v === filter)?.label}
+          triggerClassName={`tile-control ${filter !== 'ALL' ? '!text-brand !border-brand !bg-brand-50' : ''}`}
+          items={filters.map(({ v, label }) => ({ label, icon: filter === v ? Check : v === 'SHARED' ? Users : ListFilter,
+            run: () => setFilter(v) }))} />
       </div>
-
-      {mode === 'lists' ? (
-        loading ? (
-          <>
-            <CardGridSkeleton />
-            <LoadingAnnouncement />
-          </>
-        ) : filteredLists.length === 0 ? (
-          <div className="card p-12 text-center text-muted">
-            Noch keine Listen.{' '}
-            <button className="text-brand hover:underline" onClick={() => setCreateOpen(true)}>
-              Erste Liste erstellen
-            </button>
+      {current.error && <div role="alert" className="text-sm text-danger mb-3">{current.error}
+        <button className="btn-ghost" onClick={current.refresh}>Erneut versuchen</button>
+      </div>}
+      {!filtered ? !current.error && <><CardGridSkeleton /><LoadingAnnouncement /></> :
+        filtered.length === 0 ? (
+          <div className="card text-center text-muted p-8">
+            {current.rows?.length ? <>Keine Treffer. <button className="text-brand" onClick={() => changeMode(mode)}>Filter zurücksetzen</button></>
+              : mode === 'lists' ? <button className="btn-primary" onClick={() => setCreateOpen(true)}>Erste Liste erstellen</button>
+              : 'Noch keine Vorlagen. Öffne das Menü einer Liste und wähle „Als Vorlage speichern“.'}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredLists.map((l) => (
-              <ListCard key={l.id} list={l} />
-            ))}
+          <div className="grid gap-4 md:gap-3 lg:gap-5 grid-cols-1 md:grid-cols-2 min-[930px]:grid-cols-3">
+            {filtered.map(l => <ListCard key={l.id} list={l} limit={mobile ? 2 : 3}
+              onAdd={() => setAdding(l)} onSettings={() => nav(`/lists/${l.id}?settings=1`)}
+              onPreview={() => setPreview(l)} onUse={() => createFromTemplate(l)} onDelete={() => deleteTemplate(l)} />)}
           </div>
-        )
-      ) : !templatesLoaded ? (
-        <>
-            <CardGridSkeleton />
-            <LoadingAnnouncement />
-          </>
-      ) : filteredTemplates.length === 0 ? (
-        <div className="card p-12 text-center text-muted">
-          {templates.length === 0
-            ? 'Noch keine Vorlagen. Du kannst eine Liste in der Detailansicht als Vorlage speichern.'
-            : 'Keine Vorlage passt zur Suche.'}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredTemplates.map((t) => (
-            <TemplateCard
-              key={t.id}
-              template={t}
-              onUse={() => useTemplate(t)}
-              onDelete={() => deleteTemplate(t)}
-            />
-          ))}
-        </div>
-      )}
-
-      <CreateListModal
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        onCreated={(l) => {
-          setLists((cur) => [l, ...cur]);
-          setCreateOpen(false);
-        }}
-      />
-
-      <AiGenerateListModal
-        open={aiGenOpen}
-        onClose={() => setAiGenOpen(false)}
-        onCreated={(l) => {
-          setLists((cur) => [l, ...cur]);
-          setAiGenOpen(false);
-          nav(`/lists/${l.id}`);
-        }}
-      />
+        )}
+      {preview && <TemplatePreview list={preview} busy={creating} onClose={() => setPreview(null)}
+        onUse={() => createFromTemplate(preview)} />}
+      {adding && <QuickAdd list={adding} onClose={() => setAdding(null)} refresh={lists.refresh} />}
+      <CreateListModal open={createOpen} onClose={() => setCreateOpen(false)} onCreated={() => setCreateOpen(false)} />
+      <AiGenerateListModal open={aiGenOpen} onClose={() => setAiGenOpen(false)}
+        onCreated={(l) => { setAiGenOpen(false); nav(`/lists/${l.id}`); }} />
     </div>
   );
 }
 
-function SegmentButton({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
+function TemplatePreview({ list, busy, onClose, onUse }: {
+  list: ListSummary; busy: boolean; onClose: () => void; onUse: () => void;
 }) {
+  const [items, setItems] = useState<ListItem[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    ItemsApi.list(list.id).then(rows => {
+      if (!cancelled) setItems(rows);
+    }).catch(e => { if (!cancelled) setError(getApiError(e)); });
+    return () => { cancelled = true; };
+  }, [list.id]);
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`px-4 py-1.5 rounded-lg font-medium transition ${
-        active ? 'bg-page shadow-sm text-ink' : 'text-muted hover:text-ink'
-      }`}
-    >
-      {children}
-    </button>
+    <Modal open onClose={onClose} title={list.template_name || list.title} className="break-words">
+      <div className="max-h-[50dvh] overflow-y-auto text-sm">
+        {error || (!items ? 'Lade …' : !items.length ? 'Noch keine Einträge' : items.map(item =>
+          <div className="flex items-center justify-between gap-2 min-h-11 border-b border-dashed border-line" key={item.id}>
+            <span className="min-w-0">{item.text}</span>
+            <span className="text-muted">{item.quantity?.toLocaleString('de-DE')} {item.unit}</span>
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap justify-end gap-2 mt-4 text-sm">
+        <button className="btn-ghost" onClick={onClose}>Schließen</button>
+        <button className="btn-primary" disabled={busy} onClick={onUse}>Vorlage verwenden</button>
+      </div>
+    </Modal>
   );
 }
 
-function TemplateCard({
-  template: t,
-  onUse,
-  onDelete,
-}: {
-  template: ListSummary;
-  onUse: () => void;
-  onDelete: () => void;
-}) {
-  return (
-    <div
-      className="card p-5 flex flex-col gap-3"
-      style={{ borderTopColor: t.color || '#00c896', borderTopWidth: 4 }}
-    >
-      <div className="flex items-center gap-2 min-w-0">
-        {t.icon && <span className="text-2xl shrink-0">{t.icon}</span>}
-        <div className="min-w-0">
-          <div className="font-semibold truncate">{t.template_name || t.title}</div>
-          <div className="text-xs text-muted">{t.item_count} Einträge</div>
-        </div>
+function QuickAdd({ list, onClose, refresh }: { list: ListSummary; onClose: () => void; refresh: () => void }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  return <Modal open onClose={() => { if (!busy) onClose(); }} title="Eintrag hinzufügen">
+    <form className="space-y-4" onSubmit={async e => {
+      e.preventDefault();
+      if (busy || !text.trim()) return;
+      setBusy(true);
+      const parsed = parseItem(text);
+      try {
+        await ItemsApi.create(list.id, parsed.text || text.trim(), {
+          quantity: parsed.quantity, unit: parsed.unit,
+        });
+        refresh();
+        toast.success(`„${text.trim()}“ hinzugefügt`);
+        onClose();
+      } catch (e) {
+        setError(getApiError(e));
+        setBusy(false);
+      }
+    }}>
+      <label className="block text-muted break-words">{list.title}
+        <input autoFocus required maxLength={500} disabled={busy} className="input mt-2 text-base" value={text}
+          placeholder={list.type === 'SHOPPING' ? 'z. B. 200 g Käse' : 'Neuer Eintrag …'} onChange={e => setText(e.target.value)} />
+      </label>
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      <div className="flex gap-2 justify-end">
+        <button type="button" className="btn-ghost" disabled={busy} onClick={onClose}>Abbrechen</button>
+        <button type="submit" className="btn-primary" disabled={busy || !text.trim()}>Hinzufügen</button>
       </div>
-      <div className="flex justify-end gap-1.5 pt-2">
-        <button
-          type="button"
-          onClick={onDelete}
-          aria-label="Vorlage löschen"
-          title="Vorlage löschen"
-          className="size-9 inline-flex items-center justify-center rounded-ctl text-muted hover:text-danger hover:bg-page transition"
-        >
-          <Trash2 size={16} />
-        </button>
-        <button className="btn-primary text-sm" onClick={onUse}>
-          Verwenden
-        </button>
-      </div>
-    </div>
-  );
+    </form>
+  </Modal>;
 }
 
 /** Feature 4: Generate a list from a goal.
  *
- *  Picks a list type, takes a free-text goal, asks Ollama for an item set,
+ *  Picks a list type, takes a free-text goal, asks the selected provider for an item set,
  *  shows the preview, then on confirm: creates the list (with title + the
  *  default preset for the type) and bulk-inserts the items. For CHECKLIST
  *  the AI also returns category labels per item; we set those via PATCH on
@@ -350,8 +300,6 @@ function AiGenerateListModal({
         color: def.color,
       });
       // Step 2: bulk-add items. Categories (if any) are PATCHed in step 3.
-      // Lazy import to avoid the top-level import bloat.
-      const { ItemsApi } = await import('@/api/endpoints');
       const created = await ItemsApi.bulkStructured(
         list.id,
         preview.items.map((i) => ({ text: i.text })),

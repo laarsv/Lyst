@@ -61,6 +61,7 @@ export interface ShareSuggestion {
 }
 
 export interface ListSummary {
+  preview?: Pick<ListItem, 'id' | 'text' | 'quantity' | 'unit'>[];
   id: number;
   title: string;
   type: ListType;

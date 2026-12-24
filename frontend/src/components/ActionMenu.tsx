@@ -28,9 +28,10 @@ interface Props {
   /** Filled button with visible text instead of the icon-only trigger. */
   triggerLabel?: string;
   triggerIcon?: LucideIcon;
+  triggerClassName?: string;
 }
 
-export function ActionMenu({ items, label = 'Mehr', triggerLabel, triggerIcon }: Props) {
+export function ActionMenu({ items, label = 'Mehr', triggerLabel, triggerIcon, triggerClassName }: Props) {
   const isMobile = useMediaQuery('(max-width: 767.98px)');
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -91,11 +92,11 @@ export function ActionMenu({ items, label = 'Mehr', triggerLabel, triggerIcon }:
         aria-expanded={open}
         aria-label={triggerLabel ? undefined : label}
         title={triggerLabel ? undefined : label}
-        className={
+        className={triggerClassName ?? (
           triggerLabel
             ? 'btn-primary inline-flex items-center gap-1.5'
             : 'size-10 inline-flex items-center justify-center rounded-ctl border border-line text-ink hover:bg-page transition'
-        }
+        )}
       >
         <TriggerIcon size={triggerLabel ? 18 : 18} />
         {triggerLabel}

@@ -28,6 +28,10 @@ async def list_for_user(
     own_result = await db.execute(own_stmt)
     own_rows = [(l, ic, cc, True, None) for l, ic, cc in own_result.all()]
 
+    # Shared regular lists are never the recipient's templates.
+    if include_templates:
+        return sorted(own_rows, key=lambda row: row[0].updated_at, reverse=True)
+
     shared_stmt = (
         select(
             ListModel,
@@ -47,6 +51,28 @@ async def list_for_user(
     rows = own_rows + shared_rows
     rows.sort(key=lambda r: r[0].updated_at, reverse=True)
     return rows
+
+
+async def preview_items(db: AsyncSession, list_ids: list[int], templates: bool) -> dict[int, list[dict]]:
+    """One bounded batch of preview rows for the already authorised lists."""
+    if not list_ids:
+        return {}
+    stmt = select(
+        ListItem.list_id, ListItem.id, ListItem.text, ListItem.quantity, ListItem.unit,
+        func.row_number().over(
+            partition_by=ListItem.list_id, order_by=(ListItem.position, ListItem.id)
+        ).label("rank"),
+    ).where(ListItem.list_id.in_(list_ids))
+    if not templates:
+        stmt = stmt.where(ListItem.is_checked.is_(False))
+    ranked = stmt.subquery()
+    rows = await db.execute(select(ranked).where(ranked.c.rank <= 3).order_by(ranked.c.rank))
+    previews: dict[int, list[dict]] = {}
+    for row in rows:
+        previews.setdefault(row.list_id, []).append({
+            "id": row.id, "text": row.text, "quantity": row.quantity, "unit": row.unit,
+        })
+    return previews
 
 
 async def set_pinned(db: AsyncSession, list_id: int, user_id: int, pinned: bool) -> bool:

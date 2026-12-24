@@ -10,6 +10,7 @@ from app.models.user import User
 from app.schemas.list import ListCreate, ListDuplicate, ListOut, ListUpdate
 from app.services.list_service import (
     pinned_list_ids,
+    preview_items,
     set_pinned,
     create_list,
     delete_list,
@@ -65,50 +66,40 @@ async def _share_state_map_for_lists(
     return await list_internal_share_counts(db, owned_ids)
 
 
+async def _overview(db: AsyncSession, user_id: int, *, templates: bool, preview: bool):
+    rows = await list_for_user(db, user_id, include_templates=templates)
+    share_counts = await _share_state_map_for_lists(db, rows)
+    pinned = set() if templates else await pinned_list_ids(db, user_id)
+    previews = await preview_items(db, [row[0].id for row in rows], templates) if preview else {}
+    result = []
+    for lst, total, checked, owner, permission in rows:
+        summary = _list_out(
+            lst, total, checked, owner, permission,
+            internal_share_count=share_counts.get(lst.id, 0) if owner else None,
+            is_pinned=lst.id in pinned,
+        )
+        if preview:
+            summary["preview"] = previews.get(lst.id, [])
+        result.append(summary)
+    return ok(result)
+
+
 @router.get("")
 async def get_lists(
+    preview: bool = False,
     user: User = Depends(require_user),
     db: AsyncSession = Depends(get_db),
 ):
-    rows = await list_for_user(db, user.id, include_templates=False)
-    share_counts = await _share_state_map_for_lists(db, rows)
-    pinned = await pinned_list_ids(db, user.id)
-    return ok(
-        [
-            _list_out(
-                l,
-                ic,
-                cc,
-                owner,
-                perm,
-                internal_share_count=share_counts.get(l.id, 0) if owner else None,
-                is_pinned=l.id in pinned,
-            )
-            for l, ic, cc, owner, perm in rows
-        ]
-    )
+    return await _overview(db, user.id, templates=False, preview=preview)
 
 
 @router.get("/templates")
 async def get_templates(
+    preview: bool = False,
     user: User = Depends(require_user),
     db: AsyncSession = Depends(get_db),
 ):
-    rows = await list_for_user(db, user.id, include_templates=True)
-    share_counts = await _share_state_map_for_lists(db, rows)
-    return ok(
-        [
-            _list_out(
-                l,
-                ic,
-                cc,
-                owner,
-                perm,
-                internal_share_count=share_counts.get(l.id, 0) if owner else None,
-            )
-            for l, ic, cc, owner, perm in rows
-        ]
-    )
+    return await _overview(db, user.id, templates=True, preview=preview)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

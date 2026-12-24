@@ -11,6 +11,9 @@ Alle nennenswerten Änderungen pro Release. Datumsangaben sind ISO 8601.
 
 ### Listen
 
+- Die Übersicht zeigt illustrierte Karten mit zwei offenen Einträgen auf dem Handy und drei auf größeren Geräten. Einträge lassen sich direkt abhaken, wieder öffnen und hinzufügen.
+- „Neue Liste“ bündelt leere Listen, Vorlagen und KI-Erstellung. Geteilte Listen erscheinen nur unter Listen. Vorlagen lassen sich vor der Verwendung vollständig ansehen.
+
 - Kompakte Listenansicht mit gruppiertem Menü, getrennten erledigten Einträgen und Einkaufsmodus mit eingeschaltetem Bildschirm auf unterstützten Geräten.
 - Liste leeren und Erledigte entfernen mit Bestätigung und kurzer Rückgängig-Frist. Die Liste und ihre Freigaben bleiben erhalten.
 - Ollama liefert feste Kategorien ohne Denkmodus. Fehlende Zuordnungen lassen sich einzeln oder gesammelt wiederholen.

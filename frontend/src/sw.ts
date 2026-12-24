@@ -45,6 +45,18 @@ registerRoute(
   }),
 );
 
+// An overview mutation must immediately reveal the next unchecked row.
+// Avoid caching personal previews across accounts on shared devices.
+registerRoute(
+  ({ url, request }) => request.method === 'GET' &&
+    (url.pathname === '/api/lists' || url.pathname === '/api/lists/templates') &&
+    url.searchParams.has('preview'),
+  new NetworkFirst({
+    cacheName: 'lyst-previews',
+    plugins: [new ExpirationPlugin({ maxEntries: 10, maxAgeSeconds: 24 * 3600 })],
+  }),
+);
+
 // Collection-level API: lists & items — stale while revalidate so the
 // overview paints instantly offline. The overview's mount-fetch +
 // focus refetch reconcile on the next idle moment.
