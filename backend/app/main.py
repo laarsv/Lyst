@@ -11,6 +11,7 @@ from slowapi.errors import RateLimitExceeded
 
 from app.core.config import settings
 from app.core.limiter import limiter
+from app.core.log_redaction import install_token_redaction
 from app.routers import (
     admin, auth, dashboard, fitness_exercises, fitness_sessions, fitness_workouts,
     integration, items,
@@ -27,6 +28,7 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
 )
+install_token_redaction()
 logger = logging.getLogger(__name__)
 
 

@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen pro Release. Datumsangaben sind ISO 8601.
 
 ## Unveröffentlicht
 
+### Sicherheit
+
+- Anmelde-Tokens aus WebSocket-Adressen erscheinen in den Logs von Backend und nginx nur noch als `token=***`. Der USDA-Schlüssel geht als Header statt in der URL raus und landet damit nicht mehr im Log.
+
 ### Rezepte
 
 - Auf dem Handy teilen sich Titel, Suche, Filter und Plus eine Zeile. Sortierung und Tags liegen im Filtermenü, Erstellen und Importieren unter Plus.

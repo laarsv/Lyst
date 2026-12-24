@@ -489,12 +489,13 @@ async def _fetch_usda(query: str) -> tuple[list[NutritionSearchHit], bool]:
         "query": query,
         "dataType": USDA_DATA_TYPES,
         "pageSize": str(USDA_PAGE_SIZE),
-        "api_key": settings.FDC_API_KEY,
     }
     try:
         async with httpx.AsyncClient(
             timeout=USDA_TIMEOUT_SECONDS,
-            headers={"Accept": "application/json"},
+            # Key as a header, not a query param: httpx logs and error
+            # messages contain the full URL.
+            headers={"Accept": "application/json", "X-Api-Key": settings.FDC_API_KEY},
         ) as client:
             r = await client.get(USDA_SEARCH_URL, params=params)
             r.raise_for_status()
