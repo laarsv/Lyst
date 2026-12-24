@@ -21,6 +21,7 @@ export function isShared(list: ListSummary) {
 interface Props {
   list: ListSummary;
   limit: number;
+  images: boolean;
   onAdd: () => void;
   onSettings: () => void;
   onUse: () => void;
@@ -28,7 +29,7 @@ interface Props {
   onDelete: () => void;
 }
 
-export function ListCard({ list, limit, onAdd, onSettings, onUse, onPreview, onDelete }: Props) {
+export function ListCard({ list, limit, images, onAdd, onSettings, onUse, onPreview, onDelete }: Props) {
   const prompt = usePrompt();
   const [busy, setBusy] = useState(false);
   const template = list.is_template;
@@ -105,19 +106,29 @@ export function ListCard({ list, limit, onAdd, onSettings, onUse, onPreview, onD
     );
   }
 
-  const titleContent = <>{title}<ChevronRight size={18} className="shrink-0 text-muted hidden md:block" /></>;
+  const titleContent = <>
+    <span>{title}</span>
+    {!images && (list.is_pinned || isShared(list)) && (
+      <span className="flex items-center gap-1 text-muted md:hidden shrink-0 text-xs font-normal tracking-normal">
+        {list.is_pinned && <Pin size={14} className="text-brand" aria-label="Auf Heute angeheftet" />}
+        {isShared(list) && (canEdit || list.is_owner ? <Users size={15} aria-label="Geteilt" /> : 'Nur Lesen')}
+      </span>
+    )}
+    <ChevronRight size={18} className="shrink-0 text-muted hidden md:block" />
+  </>;
   return (
-    <article className="list-tile card" aria-label={title}>
-      <div className="tile-image">
+    <article className={`list-tile card ${images ? '' : 'compact-tile'}`} aria-label={title}>
+      {images && <div className="tile-image">
         <img src={`/list-${list.type.toLowerCase()}.svg`} alt="" />
         {list.is_pinned && <span title="Auf „Heute“ angeheftet" className="tile-pin"><Pin size={15} /></span>}
-      </div>
+      </div>}
       <div className="tile-menu">
         <ActionMenu items={actions} label={`Menü ${title}`}
           triggerClassName="size-10 md:size-9 rounded-full inline-flex items-center justify-center md:bg-white/90 md:text-slate-800 hover:bg-page md:hover:bg-white" />
       </div>
       <div className="tile-info">
         <div className="flex items-center flex-wrap gap-1.5 text-muted text-xs md:text-[13px] pr-6 md:pr-0">
+          {!images && list.is_pinned && <Pin size={14} className="text-brand rotate-[25deg]" aria-label="Auf Heute angeheftet" />}
           {list.icon && list.icon !== preset.emoji && <span>{list.icon}</span>}
           {labels[list.type]}
           {isShared(list) && <> · {list.is_owner ? <SharedChip state={list.share_state} className="[&>span]:hidden [&>svg]:size-3.5" /> : <Users size={14} />}
@@ -137,7 +148,7 @@ export function ListCard({ list, limit, onAdd, onSettings, onUse, onPreview, onD
             </div>
           </>}
       </div>
-      <div className="tile-preview">
+      {limit > 0 && <div className="tile-preview">
         {rows.map(item => {
           const content = <>
             <i aria-hidden className="size-[19px] shrink-0 rounded-md border border-muted/50" />
@@ -152,7 +163,7 @@ export function ListCard({ list, limit, onAdd, onSettings, onUse, onPreview, onD
         {!rows.length && <div className="py-3 text-sm text-muted flex items-center gap-2">
           {!list.item_count ? 'Noch keine Einträge' : open === 0 && !template ? <><CheckCheck size={18} /> Alles abgehakt</> : 'Vorschau nicht verfügbar'}
         </div>}
-      </div>
+      </div>}
       <div className="tile-footer">
         {template ? <button onClick={onUse}><Copy size={16} /> Vorlage verwenden</button> :
           <>

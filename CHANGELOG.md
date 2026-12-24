@@ -11,6 +11,8 @@ Alle nennenswerten Änderungen pro Release. Datumsangaben sind ISO 8601.
 
 ### Listen
 
+- „Ansicht“ bündelt Filter, Sortierung und separate Schalter für Bilder und Eintragsvorschau. Die eigene Reihenfolge lässt sich per Ziehen oder Pfeiltasten ändern. Lyst speichert die Ansicht pro Konto und Browser, die Sortierung für Listen und Vorlagen getrennt.
+
 - Die Übersicht zeigt illustrierte Karten mit zwei offenen Einträgen auf dem Handy und drei auf größeren Geräten. Einträge lassen sich direkt abhaken, wieder öffnen und hinzufügen.
 - „Neue Liste“ bündelt leere Listen, Vorlagen und KI-Erstellung. Geteilte Listen erscheinen nur unter Listen. Vorlagen lassen sich vor der Verwendung vollständig ansehen.
 

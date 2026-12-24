@@ -3,6 +3,7 @@ import { AiListsApi, ItemsApi, ListsApi } from '@/api/endpoints';
 import { useOverviewQuery } from '@/hooks/useOverviewQuery';
 import type { ListItem, ListSummary, ListType } from '@/types';
 import { Modal } from '@/components/Modal';
+import { ListViewOptions, ordered, useListView, type Filter } from '@/components/lists/ListViewOptions';
 import { isShared, ListCard } from '@/components/lists/ListCard';
 import { toast } from '@/components/Toast';
 import { getApiError } from '@/api/client';
@@ -15,11 +16,11 @@ import { ActionMenu } from '@/components/ActionMenu';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { parseItem } from '@/utils/parseItemInput';
 import '@/styles/listOverview.css';
-import { Loader2, Sparkles, Plus, FilePlus2, LayoutTemplate, Search, X, SlidersHorizontal, Check, ListFilter, Users } from 'lucide-react';
+import { Loader2, Sparkles, Plus, FilePlus2, LayoutTemplate, Search, X } from 'lucide-react';
 import type { AiGeneratedList } from '@/types';
 
 type Mode = 'lists' | 'templates';
-type Filter = ListType | 'ALL' | 'SHARED';
+
 
 function useCards(mode: Mode) {
   const [rows, setRows] = useState<ListSummary[] | null>(null);
@@ -57,7 +58,9 @@ export function DashboardPage() {
   const confirmDialog = useConfirm();
   const current = mode === 'lists' ? lists : templates;
   const needle = q.trim().toLowerCase();
-  const filtered = current.rows?.filter(l =>
+  const { view, save } = useListView();
+  const sorted = current.rows && ordered(current.rows, view[mode]);
+  const filtered = sorted?.filter(l =>
     (filter === 'ALL' || (filter === 'SHARED' ? isShared(l) : filter === l.type)) &&
     (l.template_name || l.title).toLowerCase().includes(needle)
   );
@@ -143,11 +146,8 @@ export function DashboardPage() {
           onClick={() => { setQ(''); setSearchOpen(!searchOpen); }}>
           {searchOpen ? <X size={19} /> : <Search size={19} />}
         </button>}
-        <ActionMenu triggerIcon={SlidersHorizontal} label="Filtern"
-          triggerLabel={mobile ? undefined : filter === 'ALL' ? 'Filter' : filters.find(f => f.v === filter)?.label}
-          triggerClassName={`tile-control ${filter !== 'ALL' ? '!text-brand !border-brand !bg-brand-50' : ''}`}
-          items={filters.map(({ v, label }) => ({ label, icon: filter === v ? Check : v === 'SHARED' ? Users : ListFilter,
-            run: () => setFilter(v) }))} />
+        <ListViewOptions rows={sorted ?? []} mode={mode} view={view} save={save}
+          filter={filter} filters={filters} onFilter={setFilter} />
       </div>
       {current.error && <div role="alert" className="text-sm text-danger mb-3">{current.error}
         <button className="btn-ghost" onClick={current.refresh}>Erneut versuchen</button>
@@ -161,7 +161,7 @@ export function DashboardPage() {
           </div>
         ) : (
           <div className="grid gap-4 md:gap-3 lg:gap-5 grid-cols-1 md:grid-cols-2 min-[930px]:grid-cols-3">
-            {filtered.map(l => <ListCard key={l.id} list={l} limit={mobile ? 2 : 3}
+            {filtered.map(l => <ListCard key={l.id} list={l} images={view.images} limit={view.preview ? (mobile ? 2 : 3) : 0}
               onAdd={() => setAdding(l)} onSettings={() => nav(`/lists/${l.id}?settings=1`)}
               onPreview={() => setPreview(l)} onUse={() => createFromTemplate(l)} onDelete={() => deleteTemplate(l)} />)}
           </div>

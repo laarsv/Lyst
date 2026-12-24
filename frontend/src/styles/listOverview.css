@@ -54,3 +54,18 @@
   .list-tile .tile-row { @apply min-h-[42px]; }
   .list-tile .tile-footer { @apply col-span-full m-0; }
 }
+
+.list-overview .compact-tile { @apply flex flex-col; }
+.compact-tile .tile-info { @apply w-full; }
+.compact-tile .tile-info > div:first-child { @apply pr-9; }
+.compact-tile .tile-menu { @apply top-1 right-1; }
+.compact-tile .tile-menu button[aria-haspopup] { @apply bg-transparent text-muted hover:bg-page; }
+.compact-tile .tile-stats { @apply mt-2; }
+.compact-tile .tile-title { @apply mt-1; }
+.compact-tile .tile-preview { @apply mt-2; }
+.list-tile:not(:has(.tile-preview)) .tile-footer { @apply mt-auto pt-1; }
+@media (max-width: 767.98px) {
+  .compact-tile .tile-info > div:first-child { @apply hidden; }
+  .compact-tile .tile-title { @apply mt-0 pr-8 justify-start gap-2; }
+  .compact-tile .tile-preview { @apply mt-1; }
+}
