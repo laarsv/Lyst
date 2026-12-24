@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen pro Release. Datumsangaben sind ISO 8601.
 
 ## Unveröffentlicht
 
+### Rezepte
+
+- Auf dem Handy teilen sich Titel, Suche, Filter und Plus eine Zeile. Sortierung und Tags liegen im Filtermenü, Erstellen und Importieren unter Plus.
+
 ### KI
 
 - Unter „KI für ganz Lyst“ bestimmt die Admin-Auswahl den Anbieter für alle Nutzer und alle KI-Anfragen. Bei Claude gehen auch automatische Artikelzuordnungen, Notizen, Pflanzenanfragen, Fotos und Nährwertanfragen an Anthropic. Bereits bekannte Kategorien werden lokal wiederverwendet.

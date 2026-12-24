@@ -109,7 +109,7 @@ export function ActionMenu({ items, label = 'Mehr', triggerLabel, triggerIcon, t
           maxHeightClass={grouped ? "max-h-[85dvh]" : "max-h-[60vh]"}
           ariaLabel={triggerLabel ?? label}
         >
-          <div className="py-1">{rows('sheet')}</div>
+          <div className="py-1 overflow-y-auto">{rows('sheet')}</div>
         </BottomSheet>
       ) : (
         open && (
