@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookmarkPlus, CheckCheck, ChevronRight, Copy, Pencil, Pin, PinOff, Plus, Settings, Trash2, Users } from 'lucide-react';
+import { BookmarkPlus, CheckCheck, ChevronRight, Copy, LogOut, Pencil, Pin, PinOff, Plus, Settings, Trash2, Users } from 'lucide-react';
 import { ItemsApi, ListsApi } from '@/api/endpoints';
 import { getApiError } from '@/api/client';
 import { ActionMenu, type ActionMenuItem } from '@/components/ActionMenu';
@@ -27,9 +27,10 @@ interface Props {
   onUse: () => void;
   onPreview: () => void;
   onDelete: () => void;
+  onLeave: () => void;
 }
 
-export function ListCard({ list, limit, images, onAdd, onSettings, onUse, onPreview, onDelete }: Props) {
+export function ListCard({ list, limit, images, onAdd, onSettings, onUse, onPreview, onDelete, onLeave }: Props) {
   const prompt = usePrompt();
   const [busy, setBusy] = useState(false);
   const template = list.is_template;
@@ -103,7 +104,9 @@ export function ListCard({ list, limit, images, onAdd, onSettings, onUse, onPrev
     if (list.is_owner) actions.push(
       { label: 'Als Vorlage speichern', icon: BookmarkPlus, run: () => nameList(true) },
       { label: 'Listeneinstellungen', icon: Settings, run: onSettings },
+      { label: 'Liste löschen', icon: Trash2, danger: true, run: onDelete },
     );
+    else actions.push({ label: 'Liste verlassen', icon: LogOut, danger: true, run: onLeave });
   }
 
   const titleContent = <>

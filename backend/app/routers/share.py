@@ -147,6 +147,32 @@ async def post_collaborator(
     )
 
 
+# Must stay above /collaborators/{user_id}, which would swallow "me".
+@router.delete("/lists/{list_id}/collaborators/me")
+async def leave_list(
+    list_id: int,
+    user: User = Depends(require_user),
+    db: AsyncSession = Depends(get_db),
+    client_id: str | None = Depends(get_client_id),
+):
+    """Collaborator removes their own access; the list stays for everyone else."""
+    try:
+        await remove_collaborator(db, list_id, user.id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    # Refreshes the overview on the user's other devices.
+    from app.services.realtime_events import emit_share_event
+    await emit_share_event(
+        recipient_id=user.id,
+        actor_id=user.id,
+        resource_type="list",
+        resource_id=list_id,
+        event="share.revoked",
+        client_id=client_id,
+    )
+    return ok({"message": "Left list"})
+
+
 @router.delete("/lists/{list_id}/collaborators/{user_id}")
 async def del_collaborator(
     list_id: int,

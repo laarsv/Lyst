@@ -323,6 +323,8 @@ export const ShareApi = {
       .then(unwrap),
   removeCollaborator: (listId: number, userId: number) =>
     api.delete(`/lists/${listId}/collaborators/${userId}`),
+  /** Collaborator leaves a list that was shared with them. */
+  leaveList: (listId: number) => api.delete(`/lists/${listId}/collaborators/me`),
 };
 
 export const RemindersApi = {

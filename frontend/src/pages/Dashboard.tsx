@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useId} from 'react';
-import { AiListsApi, ItemsApi, ListsApi } from '@/api/endpoints';
+import { AiListsApi, ItemsApi, ListsApi, ShareApi } from '@/api/endpoints';
 import { useOverviewQuery } from '@/hooks/useOverviewQuery';
 import type { ListItem, ListSummary, ListType } from '@/types';
 import { Modal } from '@/components/Modal';
@@ -90,19 +90,38 @@ export function DashboardPage() {
     }
   };
 
-  const deleteTemplate = async (t: ListSummary) => {
+  const deleteList = async (l: ListSummary) => {
     if (
       !(await confirmDialog({
-        title: `Vorlage „${t.template_name || t.title}" löschen?`,
-        message: 'Diese Aktion kann nicht rückgängig gemacht werden.',
+        title: `${l.is_template ? 'Vorlage' : 'Liste'} „${(l.is_template && l.template_name) || l.title}“ löschen?`,
+        message: `${isShared(l) ? 'Sie verschwindet auch für alle, mit denen du sie teilst. ' : ''}Diese Aktion kann nicht rückgängig gemacht werden.`,
         confirmLabel: 'Löschen',
         variant: 'danger',
       }))
     )
       return;
     try {
-      await ListsApi.remove(t.id);
-      templates.refresh();
+      await ListsApi.remove(l.id);
+      (l.is_template ? templates : lists).refresh();
+    } catch (e) {
+      toast.error(getApiError(e));
+    }
+  };
+
+  const leaveList = async (l: ListSummary) => {
+    if (
+      !(await confirmDialog({
+        title: `Liste „${l.title}“ verlassen?`,
+        message: 'Sie verschwindet nur bei dir. Der Besitzer kann sie dir erneut freigeben.',
+        confirmLabel: 'Verlassen',
+        variant: 'danger',
+      }))
+    )
+      return;
+    try {
+      await ShareApi.leaveList(l.id);
+      lists.refresh();
+      toast.success('Liste verlassen');
     } catch (e) {
       toast.error(getApiError(e));
     }
@@ -163,7 +182,8 @@ export function DashboardPage() {
           <div className="grid gap-4 md:gap-3 lg:gap-5 grid-cols-1 md:grid-cols-2 min-[930px]:grid-cols-3">
             {filtered.map(l => <ListCard key={l.id} list={l} images={view.images} limit={view.preview ? (mobile ? 2 : 3) : 0}
               onAdd={() => setAdding(l)} onSettings={() => nav(`/lists/${l.id}?settings=1`)}
-              onPreview={() => setPreview(l)} onUse={() => createFromTemplate(l)} onDelete={() => deleteTemplate(l)} />)}
+              onPreview={() => setPreview(l)} onUse={() => createFromTemplate(l)} onDelete={() => deleteList(l)}
+              onLeave={() => leaveList(l)} />)}
           </div>
         )}
       {preview && <TemplatePreview list={preview} busy={creating} onClose={() => setPreview(null)}

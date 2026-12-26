@@ -65,6 +65,25 @@ async def test_removed_collaborator_is_cut_off_the_list_only(client, outbox):
     assert not bobs_own.closed
 
 
+async def test_collaborator_leaves_list(client, outbox):
+    _, bob, list_id = await shared_list(client, outbox)
+    url = f"/api/lists/{list_id}"
+    assert (await client.delete(f"{url}/collaborators/me")).status_code == 404  # the owner cannot leave
+    bobs = new_client()
+    await sign_in(bobs, outbox, bob.email, ip="198.51.100.9")
+    r = await bobs.post(f"{url}/reminders", json={"remind_at": "2099-01-01T00:00:00Z"})
+    assert r.status_code == 201, r.text
+    sockets = await open_sockets(list_id, bob.id)
+    assert (await bobs.delete(url)).status_code == 403
+    assert (await bobs.delete(f"{url}/collaborators/me")).status_code == 200
+    await asyncio.sleep(0)
+    assert sockets[0].closed
+    assert (await bobs.get(url)).status_code == 404
+    assert (await bobs.get("/api/lists")).json()["data"] == []
+    assert (await client.get(url)).status_code == 200
+    assert (await client.get(f"{url}/reminders")).json()["data"] == []
+
+
 @pytest.mark.parametrize("how", ["deactivate", "delete"])
 async def test_blocked_account_loses_its_connections(client, outbox, how):
     _, bob, list_id = await shared_list(client, outbox)

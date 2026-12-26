@@ -3,7 +3,7 @@ import io
 import uuid
 
 import qrcode
-from sqlalchemy import and_, select
+from sqlalchemy import and_, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -102,6 +102,13 @@ async def remove_collaborator(db: AsyncSession, list_id: int, user_id: int) -> N
         update(ListItem)
         .where(ListItem.list_id == list_id, ListItem.assignee_id == user_id)
         .values(assignee_id=None)
+    )
+    # Their pending list reminders would otherwise still be mailed.
+    from app.models.reminder import Reminder
+    await db.execute(
+        delete(Reminder).where(
+            Reminder.list_id == list_id, Reminder.user_id == user_id, Reminder.sent.is_(False)
+        )
     )
     await db.commit()
     ws_manager.close_user(user_id, list_id)
