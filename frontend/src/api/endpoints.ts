@@ -83,11 +83,11 @@ const unwrap = <T,>(r: { data: { data: T } }): T => r.data.data;
 export const AuthApi = {
   methods: () =>
     api.get<{ data: { code: boolean; mail: boolean; passkey: boolean } }>('/auth/methods').then(unwrap),
-  requestCode: (email: string, registration_token?: string) =>
+  requestCode: (email: string, registration_token?: string, request_access = false) =>
     api
       .post<{ data: { code_id: string; valid_seconds: number } }>('/auth/code/request', {
         email,
-        registration_token,
+        registration_token, request_access,
       })
       .then(unwrap),
   verifyCode: (code_id: string, code: string) =>
@@ -103,8 +103,8 @@ export const AuthApi = {
     api
       .get<{ data: { valid: boolean } }>(`/auth/registration/${encodeURIComponent(token)}`)
       .then(unwrap),
-  register: (payload: { token: string; name: string; code_id: string; code: string }) =>
-    api.post<{ data: AuthResponse }>('/auth/register', payload).then(unwrap),
+  register: (payload: { token?: string; join_token?: string; name: string; code_id: string; code: string }) =>
+    api.post<{ data: AuthResponse | { pending: true } }>('/auth/register', payload).then(unwrap),
 };
 
 export const MeApi = {
@@ -122,7 +122,15 @@ export const MeApi = {
     api.get<{ data: ShareSuggestion[] }>('/me/share-suggestions').then(unwrap),
 };
 
+export type AccessRequest = {
+  id: number; name: string; email: string; created_at: string; list_title: string | null;
+};
+
 export const AdminApi = {
+  accessRequests: () =>
+    api.get<{ data: AccessRequest[] }>('/admin/registration-requests').then(unwrap),
+  decideAccess: (id: number, decision: 'approve' | 'reject') =>
+    api.post<{ data: { mailed: boolean } }>(`/admin/registration-requests/${id}/${decision}`).then(unwrap),
   listUsers: (q?: string) =>
     api.get<{ data: AdminUser[] }>('/admin/users', { params: q ? { q } : {} }).then(unwrap),
   createUser: (payload: { email: string; name: string; role: 'admin' | 'user' }) =>

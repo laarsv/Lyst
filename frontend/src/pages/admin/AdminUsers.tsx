@@ -1,5 +1,6 @@
+import { useLocation } from 'react-router-dom';
 import { useEffect, useMemo, useState, useId} from 'react';
-import { AdminApi } from '@/api/endpoints';
+import { AdminApi, type AccessRequest } from '@/api/endpoints';
 import type { AdminUser } from '@/types';
 import { Modal } from '@/components/Modal';
 import { toast } from '@/components/Toast';
@@ -9,6 +10,7 @@ import { useAuthStore } from '@/store/auth';
 import { RegistrationLinksModal } from '@/components/RegistrationLinksModal';
 
 export function AdminUsersPage() {
+  const [requests, setRequests] = useState<AccessRequest[] | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true);
@@ -17,6 +19,20 @@ export function AdminUsersPage() {
   const [linksOpen, setLinksOpen] = useState(false);
   const myId = useAuthStore((s) => s.userId);
   const confirmDialog = useConfirm();
+
+  const loadRequests = async () => {
+    try {
+      setRequests(await AdminApi.accessRequests());
+    } catch (e) {
+      toast.error(getApiError(e));
+    }
+  };
+
+  useEffect(() => {
+    void loadRequests();
+    window.addEventListener('focus', loadRequests);
+    return () => window.removeEventListener('focus', loadRequests);
+  }, []);
 
   const refresh = async () => {
     setLoading(true);
@@ -35,6 +51,28 @@ export function AdminUsersPage() {
   }, []);
 
   const filtered = useMemo(() => users, [users]);
+
+  const review = async (entry: AccessRequest, decision: 'approve' | 'reject') => {
+    const approve = decision === 'approve';
+    if (!await confirmDialog({
+      title: approve ? 'Zugang freigeben?' : 'Anfrage ablehnen?',
+      message: `${entry.name} (${entry.email}) ${approve
+        ? 'erhält ein Nutzerkonto und eine Bestätigung per E-Mail.'
+        : 'erhält keinen Zugang. Weitere Anfragen mit dieser Adresse werden blockiert.'}`,
+      confirmLabel: approve ? 'Freigeben' : 'Ablehnen',
+      variant: approve ? 'primary' : 'danger',
+    })) return;
+    try {
+      const result = await AdminApi.decideAccess(entry.id, decision);
+      if (approve && !result.mailed) toast.error('Konto freigegeben, aber die Bestätigungsmail konnte nicht versendet werden.');
+      else toast.success(approve ? 'Zugang freigegeben und Bestätigung verschickt' : 'Anfrage abgelehnt');
+      if (approve) void refresh();
+    } catch (e) {
+      toast.error(getApiError(e));
+    } finally {
+      void loadRequests();
+    }
+  };
 
   const onToggleActive = async (u: AdminUser) => {
     try {
@@ -71,12 +109,14 @@ export function AdminUsersPage() {
           <h1 className="text-2xl font-semibold">Benutzerverwaltung</h1>
           <p className="text-sm text-muted">Verwalte Konten und lade Personen ein. Angemeldet wird mit einem Code per Mail oder einem Passkey.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button className="btn-secondary" onClick={() => setLinksOpen(true)}>Registrierungslink</button>
           <button className="btn-secondary" onClick={() => setInviteOpen(true)}>Einladen</button>
           <button className="btn-primary" onClick={() => setCreateOpen(true)}>Anlegen</button>
         </div>
       </div>
+
+      {requests && <RequestList requests={requests} review={review} />}
 
       <div className="flex gap-2 mb-4">
         <input
@@ -333,5 +373,42 @@ function InviteUserModal({
         </div>
       </div>
     </Modal>
+  );
+}
+
+function RequestList({ requests, review }: {
+  requests: AccessRequest[];
+  review: (entry: AccessRequest, decision: 'approve' | 'reject') => Promise<void>;
+}) {
+  const match = /^#request-(\d+)-(approve|reject)$/.exec(useLocation().hash);
+  const target = requests.find(r => r.id === Number(match?.[1]));
+  const action = match?.[2];
+  const targetId = target?.id;
+  useEffect(() => {
+    if (targetId) document.getElementById(`request-${targetId}-${action}`)?.focus();
+  }, [targetId, action]);
+
+  if (!requests.length && !match) return null;
+  return (
+    <section className="card mb-6 p-4">
+      <h2 className="font-semibold">Offene Registrierungsanfragen ({requests.length})</h2>
+      {match && !target && <p className="text-sm text-muted mt-2">Die verlinkte Anfrage ist nicht mehr offen.</p>}
+      <ul className="divide-y divide-line">
+        {requests.map(entry => (
+          <li key={entry.id} className={`mt-2 flex flex-wrap items-center justify-between gap-3 py-3 ${target === entry ? 'bg-brand-50 rounded-xl px-3' : ''}`}>
+            <div className="min-w-0 break-words">
+              <div className="font-medium">{entry.name}</div>
+              <div className="text-sm">{entry.email}</div>
+              <div className="text-xs text-muted">E-Mail bestätigt · {new Date(entry.created_at).toLocaleString('de-DE')}</div>
+              {entry.list_title && <div className="text-sm mt-1">Einladung zur Liste „{entry.list_title}“</div>}
+            </div>
+            <div className="flex gap-2 flex-wrap">
+              <button id={`request-${entry.id}-approve`} className="btn-primary text-sm" onClick={() => review(entry, 'approve')}>Freigeben</button>
+              <button id={`request-${entry.id}-reject`} className="btn-secondary text-danger text-sm" onClick={() => review(entry, 'reject')}>Ablehnen</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

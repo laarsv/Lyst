@@ -88,8 +88,8 @@ export function RegistrationLinksModal({ open, onClose }: { open: boolean; onClo
     <Modal open={open} onClose={onClose} title="Registrierungslink">
       <div className="space-y-4">
         <p className="text-sm text-muted">
-          Mit einem Link kann sich eine ganze Gruppe selbst ein Konto anlegen — bis er abläuft oder
-          das Limit erreicht ist. Neue Konten sehen nur, was du mit ihnen teilst.
+          Mit dem Link kann eine Gruppe Zugang beantragen. Jede bestätigte Anfrage zählt als Nutzung.
+          Du gibst jedes neue Konto einzeln frei.
         </p>
 
         <div className="grid grid-cols-2 gap-3">

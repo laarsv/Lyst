@@ -37,7 +37,8 @@ class RegistrationLinkOut(BaseModel):
 
 
 class RegisterRequest(BaseModel):
-    token: str = Field(min_length=1, max_length=64)
+    token: str | None = Field(default=None, min_length=1, max_length=64)
+    join_token: str | None = Field(default=None, min_length=1, max_length=64)
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
     # The address comes from the redeemed mail code, never from the form.
     code_id: str = Field(min_length=1, max_length=100)

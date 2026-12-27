@@ -1,10 +1,6 @@
-"""Registration links: an admin-made link lets a group sign itself up.
-
-Security shape: the link is the only gate on a public endpoint, so it is bounded by an
-expiry and a use limit, and an admin can delete it at any time. The use is claimed with a
-single atomic UPDATE (not read-then-write), in the same transaction as the new user, so a
-failed sign-up never burns a use and parallel sign-ups never overshoot `max_uses`.
-"""
+"""Only verified requests reach the administrator. Approval creates the account."""
+import hashlib
+import logging
 import secrets
 from datetime import timedelta
 
@@ -12,9 +8,13 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.security import unusable_password_hash
 from app.models.base import utcnow
-from app.models.registration_link import RegistrationLink
+from app.email.sender import send_email
+from app.email.templates import registration_approved_email, registration_request_email
+from app.models.list import List as ListModel
+from app.models.registration_link import RegistrationLink, RegistrationRequest
 from app.models.user import User, UserRole
 
 INVALID_LINK = "Der Registrierungslink ist ungültig, abgelaufen oder aufgebraucht."
@@ -64,45 +64,98 @@ async def is_link_usable(db: AsyncSession, token: str) -> bool:
     return result.first() is not None
 
 
-async def register_with_link(
-    db: AsyncSession, token: str, email: str, name: str
-) -> User:
-    """Create a normal user through a registration link. Raises ValueError (with a
-    user-facing German message) when the link is unusable or the e-mail is taken."""
-    email = email.lower()
-    taken = await db.execute(select(User.id).where(User.email == email))
-    if taken.first() is not None:
+async def submit_request(db: AsyncSession, email: str, name: str, token: str | None,
+                         join_token: str | None) -> None:
+    if await db.scalar(select(User.id).where(User.email == email)):
         raise ValueError(EMAIL_TAKEN)
+    existing = await db.scalar(select(RegistrationRequest).where(RegistrationRequest.email == email))
+    if existing:
+        if existing.rejected:
+            raise ValueError("Deine Anfrage wurde abgelehnt. Bitte wende dich an den Administrator.")
+        return
 
-    claimed = await db.execute(
-        update(RegistrationLink)
-        .where(
-            RegistrationLink.token == token,
-            RegistrationLink.expires_at > utcnow(),
-            RegistrationLink.used_count < RegistrationLink.max_uses,
+    invite = None
+    if join_token:
+        invite = await db.scalar(select(ListModel).where(
+            ListModel.join_token == join_token, ListModel.join_expires_at > utcnow(),
+            ListModel.is_template.is_(False),
+        ))
+        if not invite:
+            raise ValueError("Der Einladungslink ist ungültig oder abgelaufen.")
+    if token:
+        # A link use and the pending request are committed together.
+        claimed = await db.scalar(
+            update(RegistrationLink).where(
+                RegistrationLink.token == token, RegistrationLink.expires_at > utcnow(),
+                RegistrationLink.used_count < RegistrationLink.max_uses,
+            ).values(used_count=RegistrationLink.used_count + 1).returning(RegistrationLink.id)
         )
-        .values(used_count=RegistrationLink.used_count + 1)
-        .returning(RegistrationLink.id)
-    )
-    if claimed.first() is None:
-        await db.rollback()
-        raise ValueError(INVALID_LINK)
+        if not claimed:
+            raise ValueError(INVALID_LINK)
 
-    user = User(
-        email=email,
-        name=name,
-        hashed_password=unusable_password_hash(),
-        role=UserRole.USER,
-        is_active=True,
-        # The caller redeemed a mail code for exactly this address.
-        email_verified=True,
+    entry = RegistrationRequest(
+        email=email, name=name, list_id=invite.id if invite else None,
+        link_digest=hashlib.sha256(join_token.encode()).hexdigest() if join_token else None,
     )
-    db.add(user)
+    db.add(entry)
     try:
         await db.commit()
     except IntegrityError:
-        # Lost a race on the unique e-mail: the rollback also un-claims the use.
+        await db.rollback()
+        if await db.scalar(select(RegistrationRequest.id).where(RegistrationRequest.email == email)):
+            return
+        raise
+
+    url = f"{settings.FRONTEND_URL.rstrip('/')}/admin#request-{entry.id}"
+    message = registration_request_email(name, email, invite.title if invite else None, url)
+    admins = (await db.scalars(select(User.email).where(
+        User.role == UserRole.ADMIN, User.is_active.is_(True)
+    ))).all()
+    for address in admins:
+        if not await send_email(address, *message):
+            logging.getLogger(__name__).error("Admin notification failed for request %s", entry.id)
+
+
+async def pending_requests(db: AsyncSession):
+    rows = await db.execute(select(
+        RegistrationRequest.id, RegistrationRequest.email, RegistrationRequest.name,
+        RegistrationRequest.created_at, ListModel.title.label("list_title"),
+    ).outerjoin(ListModel, ListModel.id == RegistrationRequest.list_id)
+      .where(RegistrationRequest.rejected.is_(False)).order_by(RegistrationRequest.id))
+    return [dict(row) for row in rows.mappings()]
+
+
+async def decide_request(db: AsyncSession, request_id: int, approve: bool) -> bool:
+    entry = await db.scalar(select(RegistrationRequest).where(
+        RegistrationRequest.id == request_id, RegistrationRequest.rejected.is_(False),
+    ).with_for_update())
+    if not entry:
+        raise ValueError("Diese Anfrage ist nicht mehr offen.")
+    if not approve:
+        entry.rejected = True
+        entry.name = ""
+        entry.list_id = entry.link_digest = None
+        await db.commit()
+        return False
+
+    email = entry.email
+    db.add(User(email=email, name=entry.name, hashed_password=unusable_password_hash(),
+                role=UserRole.USER, is_active=True, email_verified=True))
+    # Never substitute a newer invitation after revocation or rotation.
+    link = None
+    if entry.list_id:
+        link = await db.scalar(select(ListModel.join_token).where(
+            ListModel.id == entry.list_id, ListModel.join_expires_at > utcnow(),
+            ListModel.is_template.is_(False),
+        ))
+        if link and hashlib.sha256(link.encode()).hexdigest() != entry.link_digest:
+            link = None
+    await db.delete(entry)
+    try:
+        await db.commit()
+    except IntegrityError:
         await db.rollback()
         raise ValueError(EMAIL_TAKEN)
-    await db.refresh(user)
-    return user
+    path = f"/join-list#{link}" if link else "/login"
+    url = settings.FRONTEND_URL.rstrip("/") + path
+    return await send_email(email, *registration_approved_email(url, bool(link)))

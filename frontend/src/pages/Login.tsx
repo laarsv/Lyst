@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { KeyRound } from 'lucide-react';
 import { AuthApi } from '@/api/endpoints';
 import { useAuthStore } from '@/store/auth';
@@ -30,10 +30,13 @@ export function LoginPage() {
       .catch(() => {});
   }, []);
 
+  const from = loc.state?.from;
+  const joinHash = from?.pathname === '/join-list' ? from.hash ?? '' : '';
+
   const signedIn = (r: AuthResponse) => {
     setAuth({ accessToken: r.access_token, userId: r.user_id, email: r.email, name: r.name, role: r.role });
-    const from = loc.state?.from;
-    const destination = from?.pathname === '/join-list' ? from.pathname + (from.hash ?? '') : from?.pathname;
+    const destination = from?.pathname === '/join-list' || from?.pathname === '/admin'
+      ? from.pathname + (from.hash ?? '') : from?.pathname;
     nav(destination ?? (r.role === 'admin' ? '/admin' : '/'), { replace: true });
   };
 
@@ -135,6 +138,10 @@ export function LoginPage() {
             )}
           </div>
         )}
+        <div className="mt-5 border-t border-line pt-4 text-center">
+          <p className="text-sm text-muted mb-2">{joinHash ? 'Neu bei Lyst? Für den Listenbeitritt brauchst du ein freigegebenes Konto.' : 'Noch kein Konto?'}</p>
+          <Link className="btn-secondary w-full" to={`/register${joinHash}`}>Zugang beantragen</Link>
+        </div>
       </div>
     </div>
   );

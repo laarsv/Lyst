@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,7 +27,7 @@ from app.services.admin_service import (
     list_users,
     update_user,
 )
-from app.services.registration_service import create_link, delete_link, list_links
+from app.services.registration_service import create_link, delete_link, list_links, pending_requests, decide_request
 from app.services.import_service import (
     RecipeImportError,
     build_anthropic_model_picker,
@@ -103,6 +105,21 @@ async def post_invite(payload: UserInvite, db: AsyncSession = Depends(get_db)):
     # Backend-Log (E-Mail ist aus). Ohne das Feld meldet die Oberflaeche eine
     # verschickte Einladung, die nie jemanden erreicht.
     return ok({**UserOut.model_validate(user).model_dump(mode="json"), "mailed": mailed})
+
+
+@router.get("/registration-requests")
+async def get_requests(db: AsyncSession = Depends(get_db)):
+    return ok(await pending_requests(db))
+
+
+@router.post("/registration-requests/{request_id}/{action}")
+async def review_request(request_id: int, action: Literal["approve", "reject"],
+                         db: AsyncSession = Depends(get_db)):
+    try:
+        mailed = await decide_request(db, request_id, action == "approve")
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    return ok({"mailed": mailed})
 
 
 @router.get("/registration-links")

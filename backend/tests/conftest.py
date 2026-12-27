@@ -43,7 +43,7 @@ async def clean_db():
     async with AsyncSessionLocal() as db:
         await db.execute(
             text(
-                "TRUNCATE login_codes, passkey_challenges, passkeys, registration_links, users "
+                "TRUNCATE login_codes, passkey_challenges, passkeys, registration_links, registration_requests, users "
                 "RESTART IDENTITY CASCADE"
             )
         )
@@ -69,6 +69,7 @@ def outbox(monkeypatch):
 
     mail_on(monkeypatch)
     monkeypatch.setattr(auth_router, "send_email", fake_send)
+    monkeypatch.setattr("app.services.registration_service.send_email", fake_send)
     return sent
 
 

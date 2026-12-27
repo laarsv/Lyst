@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, useId } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AuthApi } from '@/api/endpoints';
 import { getApiError } from '@/api/client';
 import { useAuthStore } from '@/store/auth';
@@ -7,13 +7,13 @@ import { CodeStep } from '@/components/CodeStep';
 import { forgetCode, pendingCode, rememberCode, type PendingCode } from '@/lib/loginCode';
 import { markPasskeyPrompt } from '@/lib/passkeyPrompt';
 
-/** Self-registration through an admin-made registration link (`/register?token=…`).
- *  Name and address, then a mail code proves the address and the account is created. */
 export function RegisterPage() {
   const fid = useId();
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
-  const [linkValid, setLinkValid] = useState<boolean | null>(token ? null : false);
+  const joinHash = useLocation().hash;
+  const [submitted, setSubmitted] = useState(false);
+  const [linkValid, setLinkValid] = useState<boolean | null>(token ? null : true);
   const [pending, setPending] = useState<PendingCode | null>(() => {
     const p = pendingCode();
     return p?.registration?.token === token ? p : null;
@@ -37,7 +37,7 @@ export function RegisterPage() {
   }, [token]);
 
   const sendCode = async (address: string, person: string) => {
-    const r = await AuthApi.requestCode(address, token);
+    const r = await AuthApi.requestCode(address, token || undefined, true);
     const p = { email: address, codeId: r.code_id, registration: { token, name: person } };
     rememberCode(p, r.valid_seconds);
     setPending(p);
@@ -59,9 +59,10 @@ export function RegisterPage() {
   return (
     <div className="min-h-full flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-md card p-8">
-        <h1 className="text-2xl font-semibold mb-2">Willkommen bei Lyst</h1>
-        <p className="text-muted mb-6 text-sm">Lege dein Konto an. Ein Passwort brauchst du nicht.</p>
-        {linkValid === null ? (
+        <h1 className="text-2xl font-semibold mb-2">{submitted ? 'Deine Registrierung wartet auf Freigabe' : 'Zugang beantragen'}</h1>
+        {submitted ? (
+          <p role="status" className="text-muted">Wir schicken dir eine E-Mail, sobald dein Zugang freigegeben ist.{joinHash && ' Ist der Listenlink dann noch gültig, kannst du darüber beitreten.'}</p>
+        ) : linkValid === null ? (
           <div className="text-sm text-muted">Link wird geprüft…</div>
         ) : !linkValid ? (
           <div className="text-sm text-danger bg-danger-50 border border-danger/30 rounded-lg p-3">
@@ -71,8 +72,9 @@ export function RegisterPage() {
         ) : pending ? (
           <CodeStep
             email={pending.email}
+            doneText="Adresse bestätigt"
             verify={(code) =>
-              AuthApi.register({ token, name: pending.registration?.name || name, code_id: pending.codeId, code })
+              AuthApi.register({ token: token || undefined, join_token: joinHash.slice(1) || undefined, name: pending.registration?.name || name, code_id: pending.codeId, code })
             }
             resend={() => sendCode(pending.email, pending.registration?.name || name)}
             onBack={() => {
@@ -80,13 +82,19 @@ export function RegisterPage() {
               setPending(null);
             }}
             onDone={(r) => {
+              if ('pending' in r) {
+                setPending(null);
+                setSubmitted(true);
+                return;
+              }
               setAuth({ accessToken: r.access_token, userId: r.user_id, email: r.email, name: r.name, role: r.role });
               markPasskeyPrompt();
-              nav('/', { replace: true });
+              nav(r.role === 'admin' ? '/admin' : joinHash ? `/join-list${joinHash}` : '/', { replace: true });
             }}
           />
         ) : (
           <form onSubmit={onSubmit} className="space-y-4">
+            <p className="text-muted text-sm">Bestätige deine E-Mail-Adresse per Code. Danach prüft der Administrator deine Anfrage.{joinHash && ' Der Administrator sieht, für welche Liste du eingeladen wurdest.'}</p>
             <div>
               <label className="label" htmlFor={`${fid}-name`}>Dein Name</label>
               <input
@@ -94,6 +102,7 @@ export function RegisterPage() {
                 type="text"
                 className="input"
                 autoComplete="name"
+                maxLength={255}
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -123,7 +132,7 @@ export function RegisterPage() {
           </form>
         )}
         <div className="text-center text-sm mt-6">
-          <Link to="/login" className="text-brand hover:underline">
+          <Link state={joinHash ? { from: { pathname: '/join-list', hash: joinHash } } : undefined} to="/login" className="text-brand hover:underline">
             Schon ein Konto? Anmelden
           </Link>
         </div>

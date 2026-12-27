@@ -36,7 +36,7 @@ from app.services.auth_service import (
     get_active_user_by_email,
     mark_signed_in,
 )
-from app.services.registration_service import is_link_usable, register_with_link
+from app.services.registration_service import is_link_usable, submit_request
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 logger = logging.getLogger(__name__)
@@ -83,7 +83,7 @@ async def methods():
 
 class CodeRequest(BaseModel):
     email: str = Field(max_length=300)
-    # Sign-up through an admin-made link: a new address may then get a code too.
+    request_access: bool = False
     registration_token: str | None = Field(default=None, max_length=64)
 
 
@@ -92,14 +92,14 @@ class CodeVerify(BaseModel):
     code: str = Field(max_length=40)
 
 
-async def _may_get_code(db: AsyncSession, email: str, registration_token: str | None) -> bool:
+async def _may_get_code(db: AsyncSession, email: str, registration_token: str | None, request_access: bool) -> bool:
     if await get_active_user_by_email(db, email) is not None:
         return True
-    if registration_token is None:
+    if registration_token is None and not request_access:
         return False
-    # A new address only with a usable link; an existing but deactivated account never.
+    # Never mail a blocked account. An explicit request proves address ownership only.
     taken = await db.execute(select(User.id).where(User.email == email))
-    return taken.first() is None and await is_link_usable(db, registration_token)
+    return taken.first() is None and (registration_token is None or await is_link_usable(db, registration_token))
 
 
 async def issue_code(db: AsyncSession, request: Request, email: str) -> tuple[str, str]:
@@ -140,7 +140,7 @@ async def code_request(request: Request, payload: CodeRequest, db: AsyncSession 
     if email is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Bitte eine gültige E-Mail-Adresse angeben.")
     code_id, code = await issue_code(db, request, email)
-    if await _may_get_code(db, email, payload.registration_token):
+    if await _may_get_code(db, email, payload.registration_token, payload.request_access):
         await mail_code(db, email, code_id, code)
     return ok({"code_id": code_id, "valid_seconds": int(codes.VALID_FOR.total_seconds())})
 
@@ -246,16 +246,16 @@ async def register_route(
     payload: RegisterRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    """Second step of a sign-up through a registration link: the mail code proves the address,
-    then the account is created (one use of the link) and signed in. An address that already
-    has an account is simply signed in, without using up the link."""
+    """Existing users sign in. New addresses only submit a verified request."""
     email = await codes.redeem(db, payload.code_id, payload.code)
     if email is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, WRONG_CODE)
     user = await get_active_user_by_email(db, email)
-    if user is None:
-        try:
-            user = await register_with_link(db, payload.token, email, payload.name)
-        except ValueError as e:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    return ok(await start_session(db, response, user))
+    if user:
+        return ok(await start_session(db, response, user))
+    try:
+        await submit_request(db, email, payload.name, payload.token, payload.join_token)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    response.status_code = 202
+    return ok({"pending": True})

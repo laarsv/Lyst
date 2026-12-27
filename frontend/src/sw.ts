@@ -17,7 +17,8 @@ self.addEventListener('activate', (event) => {
 });
 
 // Never persist an owner-only invitation in the shared API cache.
-registerRoute(({ url }) => url.pathname.endsWith('/join-link'), new NetworkOnly());
+registerRoute(({ url }) => url.pathname.endsWith('/join-link') ||
+  url.pathname === '/api/admin/registration-requests', new NetworkOnly());
 
 /** Detail GETs — NetworkFirst.
  *

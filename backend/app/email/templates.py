@@ -326,3 +326,23 @@ def note_share_email(
         f"{sharer_name} hat dir eine Notiz geteilt: {note_title}",
         _BASE.format(title=f"Notiz: {escape(note_title)}", body=body),
     )
+
+
+def registration_request_email(name: str, email: str, title: str | None, url: str):
+    subject = "Neue Registrierungsanfrage bei Lyst"
+    body = (f"<h2>{subject}</h2><p>{escape(name)}<br>{escape(email)}</p>"
+            "<p>Die E-Mail-Adresse wurde per Code bestätigt.</p>")
+    if title:
+        body += f"<p>Einladung zur Liste „{escape(title)}“</p>"
+    body += "<p>Bestätige deine Entscheidung im Adminbereich.</p>"
+    body += _btn(url + "-approve", "Freigeben") + _btn(url + "-reject", "Ablehnen")
+    return subject, _BASE.format(title=subject, body=body)
+
+
+def registration_approved_email(url: str, invited: bool):
+    subject = "Dein Zugang zu Lyst ist freigegeben"
+    body = f"<h2>{subject}</h2><p>Melde dich mit deiner bestätigten E-Mail-Adresse an.</p>"
+    if invited:
+        body += "<p>Nach der Anmeldung kannst du den Beitritt zur Liste bestätigen.</p>"
+    body += _btn(url, "Zur Einladung" if invited else "Anmelden")
+    return subject, _BASE.format(title=subject, body=body)

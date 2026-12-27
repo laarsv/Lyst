@@ -14,7 +14,7 @@ from app.models.note_version import NoteVersion
 from app.models.notification import Notification
 from app.models.plant import Plant, PlantLocation
 from app.models.picnic_mapping import PicnicMapping
-from app.models.registration_link import RegistrationLink
+from app.models.registration_link import RegistrationLink, RegistrationRequest
 from app.models.login import LoginCode, Passkey, PasskeyChallenge
 from app.models.fitness import (
     Exercise,
@@ -69,6 +69,7 @@ __all__ = [
     "Notification",
     "PicnicMapping",
     "RegistrationLink",
+    "RegistrationRequest",
     "LoginCode",
     "Passkey",
     "PasskeyChallenge",
