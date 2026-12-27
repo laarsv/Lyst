@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ShareApi } from '@/api/endpoints';
+import { ShareApi, type ListJoinLink } from '@/api/endpoints';
 import type { Collaborator, CollaboratorPermission } from '@/types';
 import { toast } from '@/components/Toast';
 import { getApiError } from '@/api/client';
@@ -68,6 +68,7 @@ export function CollaboratorsPanel({ listId }: { listId: number }) {
           Hinzufügen
         </button>
       </div>
+      <JoinLink key={listId} listId={listId} />
       {items.length === 0 ? (
         <div className="text-sm text-muted">Noch keine Mitnutzer.</div>
       ) : (
@@ -89,6 +90,76 @@ export function CollaboratorsPanel({ listId }: { listId: number }) {
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+function JoinLink({ listId }: { listId: number }) {
+  const [link, setLink] = useState<ListJoinLink | null>(null);
+  const [permission, setPermission] = useState<CollaboratorPermission>('VIEW');
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState('');
+  const url = link ? `${window.location.origin}/join-list#${link.token}` : '';
+
+  useEffect(() => {
+    ShareApi.joinLink(listId).then(setLink).catch(e => setError(getApiError(e)))
+      .finally(() => setBusy(false));
+  }, [listId]);
+
+  async function toggleLink() {
+    setBusy(true);
+    try {
+      if (link) {
+        await ShareApi.revokeJoinLink(listId);
+        setLink(null);
+        toast.success('Einladungslink deaktiviert');
+      } else {
+        setLink(await ShareApi.createJoinLink(listId, permission));
+      }
+    } catch (e) {
+      toast.error(getApiError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success('Einladungslink kopiert');
+    } catch {
+      toast.error('Bitte den Link im Feld markieren und kopieren.');
+    }
+  }
+
+  return (
+    <div className="border-y border-line py-4 mb-3 space-y-2">
+      <h4 className="text-sm font-semibold">Einladungslink</h4>
+      {error ? <p className="text-sm text-danger">{error}</p> : link ? (
+        <>
+          <p className="text-xs text-muted">
+            {link.permission === 'EDIT' ? 'Bearbeiten' : 'Lesen'} · Beitritt bis {new Date(link.expires_at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} Uhr
+          </p>
+          <div className="flex gap-2">
+            <input aria-label="Einladungslink" className="input min-w-0 flex-1 text-sm" readOnly value={url} onFocus={e => e.target.select()} />
+            <button className="btn-secondary text-sm" onClick={copy}>Kopieren</button>
+          </div>
+          <button className="text-sm text-danger py-1" disabled={busy} onClick={toggleLink}>Link deaktivieren</button>
+          <p className="text-xs text-muted">Bereits beigetretene Mitnutzer behalten ihren Zugriff.</p>
+        </>
+      ) : (
+        <>
+          <p className="text-xs text-muted">Alle mit Link und Lyst-Konto können 7 Tage lang beitreten.</p>
+          <div className="flex flex-wrap gap-2">
+            <select aria-label="Rechte für den Einladungslink" className="input flex-1 min-w-[145px]" value={permission}
+              onChange={e => setPermission(e.target.value as CollaboratorPermission)}>
+              <option value="VIEW">Lesen</option>
+              <option value="EDIT">Bearbeiten</option>
+            </select>
+            <button className="btn-primary text-sm" disabled={busy} onClick={toggleLink}>Link erstellen</button>
+          </div>
+        </>
       )}
     </div>
   );

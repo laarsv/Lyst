@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { consumeStartRedirect } from '@/store/startPage';
+import { JoinListPage } from '@/pages/JoinList';
 import { LoginPage } from '@/pages/Login';
 import { AcceptInvitePage } from '@/pages/AcceptInvite';
 import { RegisterPage } from '@/pages/Register';
@@ -77,6 +78,7 @@ export default function App() {
         >
           <Route path="/" element={<StartGate />} />
           <Route path="/heute" element={<TodayPage />} />
+          <Route path="/join-list" element={<JoinListPage />} />
           <Route path="/lists/:id" element={<ListDetailPage />} />
           <Route path="/notes" element={<NotesPage />} />
           <Route path="/recipes" element={<RecipesPage />} />

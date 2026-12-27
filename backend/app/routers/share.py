@@ -1,3 +1,7 @@
+import secrets
+from typing import Literal
+from datetime import datetime, timedelta, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,6 +13,8 @@ from app.models.user import User
 from app.schemas.share import (
     CollaboratorInvite,
     CollaboratorOut,
+    ListJoinRequest,
+    ListJoinSettings,
     PublicList,
     PublicListItem,
     ShareEnableResponse,
@@ -21,6 +27,8 @@ from app.services.share_service import (
     get_public_list,
     list_collaborators,
     remove_collaborator,
+    owned_list,
+    resolve_join_link,
 )
 
 router = APIRouter(tags=["share"])
@@ -78,6 +86,54 @@ async def public_share(request: Request, token: str, db: AsyncSession = Depends(
             items=items,
         ).model_dump(mode="json")
     )
+
+
+async def join_link_owner(
+    list_id: int, user: User = Depends(require_user), db: AsyncSession = Depends(get_db),
+):
+    lst = await owned_list(db, list_id, user.id)
+    if not lst:
+        raise HTTPException(404, "Liste nicht gefunden")
+    return lst
+
+
+@router.get("/lists/{list_id}/join-link")
+async def get_join_link(lst=Depends(join_link_owner)):
+    if not lst.join_expires_at or lst.join_expires_at <= datetime.now(timezone.utc):
+        return ok(None)
+    return ok({"token": lst.join_token, "permission": lst.join_permission,
+               "expires_at": lst.join_expires_at})
+
+
+@router.post("/lists/{list_id}/join-link")
+async def create_join_link(
+    payload: ListJoinSettings, lst=Depends(join_link_owner), db: AsyncSession = Depends(get_db),
+):
+    lst.join_token = secrets.token_urlsafe(32)
+    lst.join_permission = payload.permission.value
+    lst.join_expires_at = datetime.now(timezone.utc) + timedelta(days=7)
+    await db.commit()
+    return await get_join_link(lst)
+
+
+@router.delete("/lists/{list_id}/join-link")
+async def revoke_join_link(lst=Depends(join_link_owner), db: AsyncSession = Depends(get_db)):
+    lst.join_token = lst.join_permission = lst.join_expires_at = None
+    await db.commit()
+    return ok(None)
+
+
+@router.post("/lists/join/{action}")
+async def join_list(
+    action: Literal["preview", "accept"], payload: ListJoinRequest,
+    user: User = Depends(require_user), db: AsyncSession = Depends(get_db),
+):
+    result = await resolve_join_link(
+        db, payload.token, user.id, accept=action == "accept"
+    )
+    if not result:
+        raise HTTPException(404, "Dieser Einladungslink ist ungültig oder abgelaufen.")
+    return ok(result)
 
 
 @router.get("/lists/{list_id}/collaborators")

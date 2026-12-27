@@ -22,7 +22,7 @@ export function LoginPage() {
   const [mailOn, setMailOn] = useState(true);
   const setAuth = useAuthStore((s) => s.setAuth);
   const nav = useNavigate();
-  const loc = useLocation() as { state?: { from?: { pathname?: string } } };
+  const loc = useLocation() as { state?: { from?: { pathname?: string; hash?: string } } };
 
   useEffect(() => {
     AuthApi.methods()
@@ -32,7 +32,9 @@ export function LoginPage() {
 
   const signedIn = (r: AuthResponse) => {
     setAuth({ accessToken: r.access_token, userId: r.user_id, email: r.email, name: r.name, role: r.role });
-    nav(loc.state?.from?.pathname ?? (r.role === 'admin' ? '/admin' : '/'), { replace: true });
+    const from = loc.state?.from;
+    const destination = from?.pathname === '/join-list' ? from.pathname + (from.hash ?? '') : from?.pathname;
+    nav(destination ?? (r.role === 'admin' ? '/admin' : '/'), { replace: true });
   };
 
   const sendCode = async (address: string) => {

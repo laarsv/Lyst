@@ -1,8 +1,9 @@
 import enum
 import uuid
+from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, Enum, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin
@@ -47,6 +48,9 @@ class List(Base, TimestampMixin):
     icon: Mapped[str | None] = mapped_column(String(16), nullable=True)
     is_template: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     template_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    join_token: Mapped[str | None] = mapped_column(String(64), unique=True)
+    join_permission: Mapped[str | None] = mapped_column(String(4))
+    join_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     share_token: Mapped[str | None] = mapped_column(
         String(64), unique=True, nullable=True, index=True
     )

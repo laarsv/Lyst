@@ -112,3 +112,33 @@ async def remove_collaborator(db: AsyncSession, list_id: int, user_id: int) -> N
     )
     await db.commit()
     ws_manager.close_user(user_id, list_id)
+
+
+async def owned_list(db: AsyncSession, list_id: int, owner_id: int) -> ListModel | None:
+    return await db.scalar(select(ListModel).where(
+        ListModel.id == list_id, ListModel.owner_id == owner_id, ListModel.is_template.is_(False)
+    ))
+
+
+async def resolve_join_link(db: AsyncSession, token: str, user_id: int, *, accept: bool):
+    from sqlalchemy import func
+    from sqlalchemy.dialects.postgresql import insert
+
+    query = select(ListModel).where(
+        ListModel.join_token == token,
+        ListModel.join_expires_at > func.now(),
+        ListModel.is_template.is_(False),
+    )
+    # Serialize acceptance with revocation. A preview never changes membership.
+    lst = await db.scalar(query.with_for_update() if accept else query)
+    if not lst:
+        return None
+    if accept and lst.owner_id != user_id:
+        # Visiting a link again must never override an individually assigned role.
+        await db.execute(
+            insert(ListCollaborator).values(
+                list_id=lst.id, user_id=user_id, permission=lst.join_permission
+            ).on_conflict_do_nothing(index_elements=["list_id", "user_id"])
+        )
+        await db.commit()
+    return {"id": lst.id, "title": lst.title, "permission": lst.join_permission}

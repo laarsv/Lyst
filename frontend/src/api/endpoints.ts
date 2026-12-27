@@ -309,7 +309,17 @@ export const TasksApi = {
       .then(unwrap),
 };
 
+export type ListJoinLink = { token: string; permission: CollaboratorPermission; expires_at: string };
+export type ListInvitation = { id: number; title: string; permission: CollaboratorPermission };
+
 export const ShareApi = {
+  joinLink: (id: number) =>
+    api.get<{ data: ListJoinLink | null }>(`/lists/${id}/join-link`).then(unwrap),
+  createJoinLink: (id: number, permission: CollaboratorPermission) =>
+    api.post<{ data: ListJoinLink }>(`/lists/${id}/join-link`, { permission }).then(unwrap),
+  revokeJoinLink: (id: number) => api.delete(`/lists/${id}/join-link`),
+  joinList: (token: string, action: 'preview' | 'accept') =>
+    api.post<{ data: ListInvitation }>(`/lists/join/${action}`, { token }).then(unwrap),
   enable: (listId: number) =>
     api.post<{ data: ShareInfo }>(`/lists/${listId}/share/enable`).then(unwrap),
   disable: (listId: number) => api.post(`/lists/${listId}/share/disable`),

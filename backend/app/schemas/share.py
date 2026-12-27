@@ -71,3 +71,11 @@ class PublicList(BaseModel):
     icon: str | None
     updated_at: datetime
     items: list[PublicListItem]
+
+
+class ListJoinSettings(BaseModel):
+    permission: CollaboratorPermission
+
+
+class ListJoinRequest(BaseModel):
+    token: str
