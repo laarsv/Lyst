@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 164"><defs>
+<g id="shine" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M0 0v12M-6 6H6M16 -8v6m-3-3h6"/></g>
+<g id="twig" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M0 0Q-7-22-29-35M-9-17Q-30-14-35-27Q-20-30-9-17M-12-20Q-19-38-11-46Q-3-39-12-20M-21-29Q-38-28-41-44Q-27-45-21-29"/></g>
+</defs>
+<rect width="340" height="164" fill="#e7edff"/>
+<path fill="#cfdafa" d="M0 119Q128 95 340 115V164H0Z"/>
+<path d="M0 137q90-15 177-3T340 128" fill="none" stroke="#b9c8f3" stroke-width="2"/>
+<use href="#shine" x="62" y="50"/><use href="#shine" x="268" y="34"/>
+<use href="#twig" transform="translate(295 113) scale(-1.25 1.25)" color="#a4b6ea"/><use href="#twig" transform="translate(40 122) scale(1.1)" color="#a4b6ea"/>
+<ellipse cx="169" cy="138" rx="96" ry="8" fill="#9dadd9" opacity=".65"/>
+<g stroke="#39352c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+<rect x="104" y="116" width="104" height="21" rx="4" fill="#e86a54"/><path d="M208 120H120q-5 6.500 0 13H208Z" fill="#fffefa"/><path d="M124 124h76m-76 5h68" stroke="#c9c4b8" stroke-width="1.500"/><rect x="112" y="95" width="92" height="21" rx="4" fill="#78b784"/><path d="M204 99H128q-5 6.500 0 13H204Z" fill="#fffefa"/><path d="M132 103h64m-64 5h56" stroke="#c9c4b8" stroke-width="1.500"/><rect x="100" y="74" width="98" height="21" rx="4" fill="#7793e7"/><path d="M198 78H116q-5 6.500 0 13H198Z" fill="#fffefa"/><path d="M120 82h70m-70 5h62" stroke="#c9c4b8" stroke-width="1.500"/>
+<path d="M148 73q-19-3-17-22 4-14 18-8 14-6 18 8 2 19-19 22Z" fill="#f47c60"/><path d="M149 43q0-9 5-13" fill="none"/><path d="M151 36q5-12 17-9-3 12-17 9" fill="#78b784"/><path d="M138 53q1-5 5-6" stroke="#ffc6b8" stroke-width="3" fill="none"/>
+<path d="M232 130L246 86 220 50" fill="none" stroke-width="8"/><path d="M232 130L246 86 220 50" fill="none" stroke="#ffd56b" stroke-width="4"/><circle cx="246" cy="86" r="5" fill="#fff"/>
+<path d="M190 64l26-28q14 2 16 17l-28 24q-15 0-14-13Z" fill="#ffc756"/><ellipse cx="197" cy="70" rx="6" ry="11" transform="rotate(-48 197 70)" fill="#fff6d2"/>
+<path d="M214 137q0-9 18-9t18 9Z" fill="#ffc756"/>
+</g></svg>

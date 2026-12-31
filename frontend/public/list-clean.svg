@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 164"><defs>
+<g id="shine" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M0 0v12M-6 6H6M16 -8v6m-3-3h6"/></g>
+<g id="twig" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M0 0Q-7-22-29-35M-9-17Q-30-14-35-27Q-20-30-9-17M-12-20Q-19-38-11-46Q-3-39-12-20M-21-29Q-38-28-41-44Q-27-45-21-29"/></g>
+</defs>
+<rect width="340" height="164" fill="#e0f5f5"/>
+<path fill="#c5e9e8" d="M0 119Q128 95 340 115V164H0Z"/>
+<path d="M0 137q90-15 177-3T340 128" fill="none" stroke="#a9dad8" stroke-width="2"/>
+<use href="#shine" x="62" y="50"/><use href="#shine" x="268" y="34"/>
+<use href="#twig" transform="translate(295 113) scale(-1.25 1.25)" color="#92cdca"/><use href="#twig" transform="translate(40 122) scale(1.1)" color="#92cdca"/>
+<ellipse cx="169" cy="138" rx="96" ry="8" fill="#8fc3c1" opacity=".65"/>
+<g stroke="#39352c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+<g transform="rotate(20 222 90)"><rect x="219" y="14" width="8" height="76" rx="3" fill="#d99a5f"/><path d="M208 98h30l7 36h-44Z" fill="#fbc65b"/><path d="M215 108l-3 25M223 108v25M231 108l3 25" stroke="#d59439"/><rect x="205" y="86" width="36" height="13" rx="4" fill="#f47c60"/></g>
+<path d="M128 78Q157 34 188 78" fill="none"/>
+<g fill="#fff"><circle cx="138" cy="74" r="10"/><circle cx="176" cy="73" r="11"/><circle cx="157" cy="68" r="14"/></g>
+<path d="M124 82h68l-8 55h-52Z" fill="#7793e7"/><rect x="120" y="76" width="76" height="11" rx="4" fill="#a9bcf7"/><path d="M136 97l4 30" stroke="#b9c8fb" stroke-width="4"/>
+<path d="M84 137V108q0-10 9-13v-9h14v9q9 3 9 13v29Z" fill="#78b784"/><rect x="89" y="111" width="22" height="16" rx="2" fill="#fff"/><path d="M94 119l4 4 8-8" stroke="#32986c" stroke-width="3" fill="none"/><path d="M88 70h24q8 0 9 10h-9l-3 7H91v-7h-3Z" fill="#fff"/>
+<g fill="#fff" stroke-width="1.800"><circle cx="138" cy="44" r="5"/><circle cx="182" cy="40" r="7"/><circle cx="116" cy="54" r="3.500"/></g>
+</g></svg>

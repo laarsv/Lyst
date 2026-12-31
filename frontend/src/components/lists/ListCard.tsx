@@ -7,6 +7,7 @@ import { ActionMenu, type ActionMenuItem } from '@/components/ActionMenu';
 import { usePrompt } from '@/components/Dialogs';
 import { SharedChip } from '@/components/SharedChip';
 import { toast } from '@/components/Toast';
+import { imageForIcon, listImage, listImageUrl } from '@/data/listImages';
 import { DEFAULT_PRESET_FOR_TYPE } from '@/data/presets';
 import { invalidateOverview } from '@/hooks/useOverviewQuery';
 import type { ListSummary } from '@/types';
@@ -122,7 +123,7 @@ export function ListCard({ list, limit, images, onAdd, onSettings, onUse, onPrev
   return (
     <article className={`list-tile card ${images ? '' : 'compact-tile'}`} aria-label={title}>
       {images && <div className="tile-image">
-        <img src={`/list-${list.type.toLowerCase()}.svg`} alt="" />
+        <img src={listImageUrl(listImage(list.icon, list.type))} alt="" />
         {list.is_pinned && <span title="Auf „Heute“ angeheftet" className="tile-pin"><Pin size={15} /></span>}
       </div>}
       <div className="tile-menu">
@@ -132,7 +133,7 @@ export function ListCard({ list, limit, images, onAdd, onSettings, onUse, onPrev
       <div className="tile-info">
         <div className="flex items-center flex-wrap gap-1.5 text-muted text-xs md:text-[13px] pr-6 md:pr-0">
           {!images && list.is_pinned && <Pin size={14} className="text-brand rotate-[25deg]" aria-label="Auf Heute angeheftet" />}
-          {list.icon && list.icon !== preset.emoji && <span>{list.icon}</span>}
+          {list.icon && list.icon !== preset.emoji && (!images || !imageForIcon(list.icon)) && <span>{list.icon}</span>}
           {labels[list.type]}
           {isShared(list) && <> · {list.is_owner ? <SharedChip state={list.share_state} className="[&>span]:hidden [&>svg]:size-3.5" /> : <Users size={14} />}
             {list.is_owner || canEdit ? 'Geteilt' : 'Nur Lesen'}</>}

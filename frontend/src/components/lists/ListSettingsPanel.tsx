@@ -10,7 +10,9 @@ import { HistoryPanel } from '@/components/lists/HistoryPanel';
 import { toast } from '@/components/Toast';
 import { useConfirm } from '@/components/Dialogs';
 import { getApiError } from '@/api/client';
-import { PresetPicker } from '@/components/PresetPicker';
+import { ListImagePicker } from '@/components/lists/ListImagePicker';
+import { listImage } from '@/data/listImages';
+import { DEFAULT_PRESET_FOR_TYPE } from '@/data/presets';
 import { categoriesForType } from '@/data/listCategories';
 
 interface Props {
@@ -155,17 +157,13 @@ function ListDetailsSection({
 }) {
   const fid = useId();
   const [title, setTitle] = useState(list.title);
-  const [icon, setIcon] = useState(list.icon ?? '');
-  const [color, setColor] = useState(list.color ?? '#00c896');
   const [type, setType] = useState<ListType>(list.type);
   const [savingField, setSavingField] = useState<string | null>(null);
 
   useEffect(() => {
     setTitle(list.title);
-    setIcon(list.icon ?? '');
-    setColor(list.color ?? '#00c896');
     setType(list.type);
-  }, [list.id, list.title, list.icon, list.color, list.type]);
+  }, [list.id, list.title, list.type]);
 
   const saveField = async (field: string, payload: Parameters<typeof ListsApi.update>[1]) => {
     setSavingField(field);
@@ -184,26 +182,6 @@ function ListDetailsSection({
     if (title.trim() && title !== list.title) void saveField('title', { title: title.trim() });
   };
 
-  // PresetPicker fires onChange on every preset click and on every keystroke
-  // in the custom-emoji input — debounce the autosave so picking a preset
-  // sends one PATCH (both fields) and typing a custom emoji coalesces into
-  // one PATCH instead of one per keystroke. The props-sync effect above
-  // resets local state when the server confirms, so the diff is always
-  // against the latest known server values.
-  useEffect(() => {
-    const handle = setTimeout(() => {
-      const curIcon = list.icon ?? '';
-      const curColor = list.color ?? '#00c896';
-      const patch: Parameters<typeof ListsApi.update>[1] = {};
-      if (icon !== curIcon) patch.icon = icon;
-      if (color !== curColor) patch.color = color;
-      if (Object.keys(patch).length === 0) return;
-      void saveField('preset', patch);
-    }, 600);
-    return () => clearTimeout(handle);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [icon, color]);
-
   return (
     <div className="card p-4 space-y-3">
       <div>
@@ -221,20 +199,12 @@ function ListDetailsSection({
         />
       </div>
       <div>
-        <div className="label">Symbol &amp; Farbe</div>
-        <div role="group" aria-label="Symbol & Farbe" className="flex items-center gap-3">
-          <PresetPicker
-            emoji={icon}
-            color={color}
-            onChange={({ emoji, color }) => {
-              setIcon(emoji);
-              setColor(color);
-            }}
-          />
-          <span className="text-xs text-muted">
-            {savingField === 'preset' ? 'Speichert…' : 'Tippen, um Symbol oder Farbe zu ändern.'}
-          </span>
-        </div>
+        <div className="label">Bild</div>
+        <ListImagePicker
+          value={listImage(list.icon, list.type)}
+          disabled={savingField === 'image'}
+          onChange={({ emoji, color }) => void saveField('image', { icon: emoji, color })}
+        />
       </div>
       <div>
         <div className="label">Typ</div>
@@ -246,7 +216,11 @@ function ListDetailsSection({
               onClick={() => {
                 if (t.v === type) return;
                 setType(t.v);
-                void saveField('type', { type: t.v });
+                // Keep a chosen picture, but let the type's default follow.
+                const def = DEFAULT_PRESET_FOR_TYPE[t.v];
+                void saveField('type', list.icon === DEFAULT_PRESET_FOR_TYPE[list.type].emoji
+                  ? { type: t.v, icon: def.emoji, color: def.color }
+                  : { type: t.v });
               }}
               className={`p-2 rounded-ctl border text-sm transition ${
                 type === t.v ? 'border-brand bg-brand-50 text-brand-700' : 'border-line hover:bg-page'

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 164"><defs>
+<g id="shine" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M0 0v12M-6 6H6M16 -8v6m-3-3h6"/></g>
+<g id="twig" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M0 0Q-7-22-29-35M-9-17Q-30-14-35-27Q-20-30-9-17M-12-20Q-19-38-11-46Q-3-39-12-20M-21-29Q-38-28-41-44Q-27-45-21-29"/></g>
+</defs>
+<rect width="340" height="164" fill="#e2f5e9"/>
+<path fill="#c4e8d1" d="M0 119Q128 95 340 115V164H0Z"/>
+<path d="M0 137q90-15 177-3T340 128" fill="none" stroke="#a8d9ba" stroke-width="2"/>
+<use href="#shine" x="62" y="50"/><use href="#shine" x="268" y="34"/>
+<use href="#twig" transform="translate(295 113) scale(-1.25 1.25)" color="#93cda9"/><use href="#twig" transform="translate(40 122) scale(1.1)" color="#93cda9"/>
+<ellipse cx="169" cy="138" rx="96" ry="8" fill="#8fc3a3" opacity=".65"/>
+<g stroke="#39352c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+<clipPath id="b"><circle cx="165" cy="95" r="42"/></clipPath>
+<circle cx="165" cy="95" r="42" fill="#fff"/><g clip-path="url(#b)"><path d="M165.0 68.0L150.7 57.6L156.2 40.9L173.8 40.9L179.3 57.6ZM190.7 86.7L196.1 69.9L213.8 69.9L219.2 86.7L204.9 97.0ZM180.9 116.8L198.5 116.8L204.0 133.6L189.7 144.0L175.4 133.6ZM149.1 116.8L154.6 133.6L140.3 144.0L126.0 133.6L131.5 116.8ZM139.3 86.7L125.1 97.0L110.8 86.7L116.2 69.9L133.9 69.9Z" fill="#39466a"/></g><path d="M165.0 81.0L178.3 90.7L173.2 106.3L156.8 106.3L151.7 90.7Z" fill="#39466a"/><path d="M165.0 81.0L165.0 67.0M178.3 90.7L191.6 86.3M173.2 106.3L181.5 117.7M156.8 106.3L148.5 117.7M151.7 90.7L138.4 86.3"/><circle cx="165" cy="95" r="42" fill="none"/>
+<path d="M88 137V84q0-9 8-12h12q8 3 8 12v53Z" fill="#7793e7"/><rect x="92" y="60" width="20" height="13" rx="3" fill="#ffc756"/><path d="M99 60v-8h6v8" fill="#fff"/><rect x="88" y="94" width="28" height="19" fill="#fff"/><path d="M95 104h14" stroke="#f47c60" stroke-width="4"/>
+<path d="M210 120h38" stroke-width="9"/><path d="M210 120h38" stroke="#b3bfca" stroke-width="5"/><g fill="#f47c60"><rect x="208" y="104" width="10" height="33" rx="4"/><rect x="238" y="104" width="10" height="33" rx="4"/></g><g fill="#ffb58c"><rect x="201" y="110" width="8" height="21" rx="3"/><rect x="247" y="110" width="8" height="21" rx="3"/></g>
+</g></svg>

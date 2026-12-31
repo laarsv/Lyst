@@ -10,6 +10,7 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { AiListsApi, ItemsApi, ListsApi, PicnicApi, ShareApi } from '@/api/endpoints';
+import { listImage, listImageUrl } from '@/data/listImages';
 import { useAuthStore } from '@/store/auth';
 import type { ListItem, ListSummary, ListType } from '@/types';
 import { SortableItem } from '@/components/lists/SortableItem';
@@ -628,7 +629,6 @@ function ListDetail() {
     { group: 'Liste', label: 'Als Vorlage speichern', icon: BookmarkPlus, run: saveAsTemplate },
     { group: 'Liste', label: 'Listeneinstellungen', icon: Settings, run: () => setSettingsOpen(true) },
   );
-  const showBasket = isShopping && (!list.icon || ['🛒', '🛍️'].includes(list.icon));
   const FocusIcon = focusMode ? Minimize2 : isShopping ? ShoppingCart : ListChecks;
 
   return (
@@ -639,9 +639,8 @@ function ListDetail() {
           <LiveIndicator connected={wsConnected} /></div>
       </div>}
       <div className={`flex items-center gap-3 sm:gap-4 ${focusMode ? 'sticky top-0 z-20 py-3 bg-page mb-2' : 'flex-wrap mb-5'}`}>
-        {!focusMode && (showBasket
-          ? <img src="/list-basket.svg" alt="" className="w-16 sm:w-28 -rotate-6" />
-          : <span className="text-4xl sm:text-6xl">{list.icon || (list.type === 'PACKING' ? '🧳' : '📋')}</span>)}
+        {!focusMode && <img src={listImageUrl(listImage(list.icon, list.type))} alt=""
+          className="w-20 sm:w-28 aspect-[106/98] object-cover rounded-[13px]" />}
         <div className="min-w-0 flex-1">
           <h1 className={`font-bold tracking-[-0.045em] break-words leading-tight ${focusMode ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-4xl'}`}>{list.title}</h1>
           <div className="flex items-center gap-2 sm:gap-3 mt-2 text-xs sm:text-sm text-muted flex-wrap">

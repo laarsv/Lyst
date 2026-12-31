@@ -1,4 +1,4 @@
-/** "Neue Liste" dialog — title, type, emoji/colour preset.
+/** "Neue Liste" dialog — title, type, picture.
  *
  *  Lived inside pages/Dashboard until the "Heute" screen grew a quick-create
  *  menu that needs the same dialog. Navigates to the fresh list itself, so a
@@ -10,8 +10,9 @@ import { useNavigate } from 'react-router-dom';
 import { ListsApi } from '@/api/endpoints';
 import { getApiError } from '@/api/client';
 import { Modal } from '@/components/Modal';
-import { PresetPicker } from '@/components/PresetPicker';
+import { ListImagePicker } from '@/components/lists/ListImagePicker';
 import { toast } from '@/components/Toast';
+import { listImage } from '@/data/listImages';
 import { DEFAULT_PRESET_FOR_TYPE, LIST_TYPES as TYPES } from '@/data/presets';
 import type { ListSummary, ListType } from '@/types';
 
@@ -27,8 +28,6 @@ export function CreateListModal({
   const fid = useId();
   const [title, setTitle] = useState('');
   const [type, setType] = useState<ListType>('SHOPPING');
-  // Seed icon/color from the same preset table the picker uses, so the
-  // initial trigger button matches the preview circle inside the picker.
   const [icon, setIcon] = useState(DEFAULT_PRESET_FOR_TYPE.SHOPPING.emoji);
   const [color, setColor] = useState(DEFAULT_PRESET_FOR_TYPE.SHOPPING.color);
   const [loading, setLoading] = useState(false);
@@ -93,20 +92,14 @@ export function CreateListModal({
           </div>
         </div>
         <div>
-          <div className="label">Symbol &amp; Farbe</div>
-          <div role="group" aria-label="Symbol & Farbe" className="flex items-center gap-3">
-            <PresetPicker
-              emoji={icon}
-              color={color}
-              onChange={({ emoji, color }) => {
-                setIcon(emoji);
-                setColor(color);
-              }}
-            />
-            <span className="text-xs text-muted">
-              Tippen, um aus den Vorlagen zu wählen oder eigenes Emoji / eigene Farbe zu setzen.
-            </span>
-          </div>
+          <div className="label">Bild</div>
+          <ListImagePicker
+            value={listImage(icon, type)}
+            onChange={({ emoji, color }) => {
+              setIcon(emoji);
+              setColor(color);
+            }}
+          />
         </div>
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" className="btn-secondary" onClick={onClose}>Abbrechen</button>

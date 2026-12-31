@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 164"><defs>
+<g id="shine" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M0 0v12M-6 6H6M16 -8v6m-3-3h6"/></g>
+<g id="twig" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M0 0Q-7-22-29-35M-9-17Q-30-14-35-27Q-20-30-9-17M-12-20Q-19-38-11-46Q-3-39-12-20M-21-29Q-38-28-41-44Q-27-45-21-29"/></g>
+</defs>
+<rect width="340" height="164" fill="#ebf6de"/>
+<path fill="#d2e9bc" d="M0 119Q128 95 340 115V164H0Z"/>
+<path d="M0 137q90-15 177-3T340 128" fill="none" stroke="#bcdba0" stroke-width="2"/>
+<use href="#shine" x="62" y="50"/><use href="#shine" x="268" y="34"/>
+<use href="#twig" transform="translate(295 113) scale(-1.25 1.25)" color="#a5cb87"/><use href="#twig" transform="translate(40 122) scale(1.1)" color="#a5cb87"/>
+<ellipse cx="169" cy="138" rx="96" ry="8" fill="#a3c48a" opacity=".65"/>
+<g stroke="#39352c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M150 80Q169 42 190 80" fill="none" stroke-width="8"/><path d="M150 80Q169 42 190 80" fill="none" stroke="#a9d3e6" stroke-width="4"/>
+<path d="M200 90q38-2 5 38" fill="none" stroke-width="8"/><path d="M200 90q38-2 5 38" fill="none" stroke="#a9d3e6" stroke-width="4"/>
+<path d="M141 128L102 78l9-7 32 30Z" fill="#6aa9c9"/><path d="M92 79l21-18 6 7-21 18Z" fill="#a9d3e6"/>
+<path d="M141 80h58l6 53q0 4-4 4h-62q-4 0-4-4Z" fill="#6aa9c9"/><ellipse cx="170" cy="80" rx="29" ry="6" fill="#3f7d9b"/><path d="M149 96l-3 28" stroke="#bfe0ee" stroke-width="4"/>
+<path d="M172 122q-15-9-9-17 5-4 9 2 4-6 9-2 6 8-9 17Z" fill="#ffd56b"/>
+<g stroke="#5b9fc2" stroke-width="3"><path d="M90 92v7M99 96v7M84 104v7"/></g>
+<path d="M97 136q-3-12-14-13 1 12 14 13 0-15 11-19 5 13-11 19" fill="#78b784"/>
+<path d="M238 110V78" stroke="#4f9d6e" stroke-width="4"/><path d="M238 100q14-3 15-14-14 0-15 14" fill="#78b784"/>
+<g fill="#ffc756"><circle cx="238" cy="48" r="8"/><circle cx="251" cy="57" r="8"/><circle cx="246" cy="72" r="8"/><circle cx="230" cy="72" r="8"/><circle cx="225" cy="57" r="8"/></g><circle cx="238" cy="62" r="9" fill="#a8703f"/>
+<path d="M221 113h34l-4 23q-13 4-26 0Z" fill="#e88566"/><rect x="218" y="108" width="40" height="8" rx="2" fill="#ffb58c"/>
+</g></svg>

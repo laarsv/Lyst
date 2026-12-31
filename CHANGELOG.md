@@ -32,6 +32,7 @@ Alle nennenswerten Änderungen pro Release. Datumsangaben sind ISO 8601.
 
 ### Listen
 
+- Jede Liste hat ein auswählbares Bild statt Symbol und Farbe: 16 Zeichnungen von Einkauf bis Arbeit, wählbar beim Anlegen und in den Einstellungen. Das Bild erscheint in der Übersicht und oben in der Liste. Bisherige Symbole bekommen, wo es passt, automatisch ein Bild.
 - „Ansicht“ bündelt Filter, Sortierung und separate Schalter für Bilder und Eintragsvorschau. Die eigene Reihenfolge lässt sich per Ziehen oder Pfeiltasten ändern. Lyst speichert die Ansicht pro Konto und Browser, die Sortierung für Listen und Vorlagen getrennt.
 
 - Die Übersicht zeigt illustrierte Karten mit zwei offenen Einträgen auf dem Handy und drei auf größeren Geräten. Einträge lassen sich direkt abhaken, wieder öffnen und hinzufügen.
